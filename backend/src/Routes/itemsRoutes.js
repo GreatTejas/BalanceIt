@@ -19,14 +19,14 @@ itemsRouter.get("/", async (req,res)=>
 itemsRouter.post("/",async (req,res)=>
 {
     try{
-        const newItem= Item(req.body);
+        const newItem= new Item(req.body);
         await newItem.save();
         res.status(201).json({message: "New item created successfully"});   
     }
     catch(error){
         console.error("Error creating item",error);
 
-        if(error.code=11000)
+        if(error.code===11000)
         {
             return res.status(400).json({message: "Item already exists"});
         }
@@ -35,15 +35,43 @@ itemsRouter.post("/",async (req,res)=>
     }
 });
 
-itemsRouter.put("/:id",(req,res)=>
-{
-    try{
+itemsRouter.put("/:id", async (req, res) => {
+  try {
+    const updatedItem = await Item.findByIdAndUpdate(
+      req.params.id,
+      req.body,
+      {
+        new: true,        // return updated document
+        runValidators: true // enforce schema rules
+      }
+    );
 
+    if (!updatedItem) {
+      return res.status(404).json({
+        message: "Item not found"
+      });
     }
-    catch(error){
 
+    res.status(200).json({
+      message: "Item updated successfully",
+      item: updatedItem
+    });
+  } catch (error) {
+    console.error("Error updating item:", error);
+
+    if (error.code === 11000) {
+      return res.status(400).json({
+        message: "Item name already exists"
+      });
     }
+
+    res.status(400).json({
+      message: "Failed to update item",
+      error: error.message
+    });
+  }
 });
+
 
 itemsRouter.delete("/:id",async (req,res)=>
 {
