@@ -1,7 +1,8 @@
 import express from "express";
 import DailyStat from "../models/dailyStats.js";
 import Item from "../models/items.js";
-
+import authMiddleware from "../middleware/authMiddleware.js";
+import User from "../models/users.js";
 
 const dailyStatsRouter = express.Router();
 
@@ -123,35 +124,140 @@ dailyStatsRouter.delete("/:id", async (req, res) => {
 // GET LAST 7 DAYS STATS OF USER
 // ======================================
 
-dailyStatsRouter.get("/user/:userId/last7days", async (req, res) => {
-  try {
-    const stats = await DailyStat.find({
-      userId: req.params.userId
-    })
-      .sort({ createdAt: -1 })
-      .limit(7);
+dailyStatsRouter.get(
+  "/last7days",
+  authMiddleware,
+  async (req, res) => {
+    try {
 
-    res.status(200).json(stats);
-  } catch (error) {
-    console.error("Error fetching last 7 days stats:", error);
+      const stats = await DailyStat.find({
+        userId: req.userId
+      })
+        .sort({ date: -1 })
+        .limit(7);
 
-    res.status(500).json({
-      message: "Failed to fetch stats",
-      error: error.message
-    });
+      res.status(200).json(stats);
+
+    } catch (error) {
+
+      console.error("Error fetching stats:", error);
+
+      res.status(500).json({
+        message: "Failed to fetch stats",
+        error: error.message
+      });
+    }
   }
-});
+);
 
-dailyStatsRouter.post("/add-food", async (req, res) => {
+dailyStatsRouter.get(
+  "/today",
+  authMiddleware,
+  async (req, res) => {
+    try {
+
+      const today = new Date().toISOString().split("T")[0];
+
+      const [stat, user] = await Promise.all([
+        DailyStat.findOne({
+          userId: req.userId,
+          date: today
+        }),
+        User.findById(req.userId)
+      ]);
+
+      if (!user) {
+        return res.status(404).json({
+          message: "User not found"
+        });
+      }
+
+      if (!stat) {
+        return res.status(200).json({
+          calories: {
+            consumed: 0,
+            goal: user.dailyGoals.calories,
+            percentage: 0
+          }
+        });
+      }
+
+      res.status(200).json({
+
+        calories: {
+          consumed: stat.totalCalories,
+          goal: user.dailyGoals.calories,
+          percentage:
+            (stat.totalCalories / user.dailyGoals.calories) * 100
+        },
+
+        protein: {
+          consumed: stat.totalProtein,
+          goal: user.dailyGoals.protein,
+          percentage:
+            (stat.totalProtein / user.dailyGoals.protein) * 100
+        },
+
+        carbohydrates: {
+          consumed: stat.totalCarbohydrates,
+          goal: user.dailyGoals.carbohydrates,
+          percentage:
+            (stat.totalCarbohydrates /
+              user.dailyGoals.carbohydrates) * 100
+        },
+
+        fat: {
+          consumed: stat.totalFat,
+          goal: user.dailyGoals.fat,
+          percentage:
+            (stat.totalFat / user.dailyGoals.fat) * 100
+        },
+
+        iron: {
+          consumed: stat.totalIron,
+          goal: user.dailyGoals.iron,
+          percentage:
+            (stat.totalIron / user.dailyGoals.iron) * 100
+        },
+
+        vitaminC: {
+          consumed: stat.totalVitaminC,
+          goal: user.dailyGoals.vitaminC,
+          percentage:
+            (stat.totalVitaminC / user.dailyGoals.vitaminC) * 100
+        },
+
+        water: {
+          consumed: stat.totalWaterContent,
+          goal: user.dailyGoals.waterContent,
+          percentage:
+            (stat.totalWaterContent /
+              user.dailyGoals.waterContent) * 100
+        }
+
+      });
+
+    } catch (error) {
+
+      console.error(error);
+
+      res.status(500).json({
+        message: "Server error"
+      });
+    }
+  }
+);
+
+dailyStatsRouter.post( "/add-food", authMiddleware, async (req, res) => {
   try {
 
     const {
-      userId,
       itemId,
       quantity,
       date
     } = req.body;
 
+    const userId = req.userId;
     // ==========================================
     // VALIDATION
     // ==========================================
@@ -301,5 +407,118 @@ dailyStatsRouter.post("/add-food", async (req, res) => {
     });
   }
 });
+
+dailyStatsRouter.post( "/remove-food", authMiddleware, async (req, res) => {
+    try {
+
+      const { consumedItemId } = req.body;
+
+      const dailyStat = await DailyStat.findOne({
+        userId: req.userId
+      });
+
+      if (!dailyStat) {
+        return res.status(404).json({
+          message: "Daily stat not found"
+        });
+      }
+
+      const consumedItem = dailyStat.consumedItems.id(consumedItemId);
+
+      if (!consumedItem) {
+        return res.status(404).json({
+          message: "Food entry not found"
+        });
+      }
+
+      await DailyStat.findByIdAndUpdate(
+        dailyStat._id,
+        {
+          $inc: {
+
+            totalCalories: -consumedItem.calories,
+            totalProtein: -consumedItem.protein,
+            totalCarbohydrates: -consumedItem.carbohydrates,
+            totalFat: -consumedItem.fat,
+            totalSaturatedFat: -consumedItem.saturatedFat,
+
+            totalSugar: -consumedItem.totalSugar,
+            totalAddedSugar: -consumedItem.addedSugar,
+            totalFiber: -consumedItem.fiber,
+
+            totalCalcium: -consumedItem.calcium,
+            totalIron: -consumedItem.iron,
+            totalMagnesium: -consumedItem.magnesium,
+            totalPotassium: -consumedItem.potassium,
+            totalSodium: -consumedItem.sodium,
+            totalZinc: -consumedItem.zinc,
+            totalPhosphorus: -consumedItem.phosphorus,
+            totalIodine: -consumedItem.iodine,
+
+            totalVitaminA: -consumedItem.vitaminA,
+            totalVitaminB1: -consumedItem.vitaminB1,
+            totalVitaminB2: -consumedItem.vitaminB2,
+            totalVitaminB3: -consumedItem.vitaminB3,
+            totalVitaminB6: -consumedItem.vitaminB6,
+            totalVitaminB12: -consumedItem.vitaminB12,
+            totalVitaminC: -consumedItem.vitaminC,
+            totalVitaminD: -consumedItem.vitaminD,
+            totalVitaminE: -consumedItem.vitaminE,
+            totalVitaminK: -consumedItem.vitaminK,
+            totalFolate: -consumedItem.folate,
+
+            totalWaterContent: -consumedItem.waterContent
+          },
+
+          $pull: {
+            consumedItems: {
+              _id: consumedItemId
+            }
+          }
+        }
+      );
+
+      res.status(200).json({
+        message: "Food removed successfully"
+      });
+
+    } catch (error) {
+
+      console.error("Error removing food:", error);
+
+      res.status(500).json({
+        message: "Failed to remove food",
+        error: error.message
+      });
+    }
+  }
+);
+
+dailyStatsRouter.get(
+  "/history",
+  authMiddleware,
+  async (req, res) => {
+    try {
+
+      const days = parseInt(req.query.days) || 7;
+
+      const history = await DailyStat.find({
+        userId: req.userId
+      })
+      .sort({ date: -1 })
+      .limit(days);
+
+      res.status(200).json(history);
+
+    } catch (error) {
+
+      console.error(error);
+
+      res.status(500).json({
+        message: "Failed to fetch history"
+      });
+    }
+  }
+);
 
 export default dailyStatsRouter;
