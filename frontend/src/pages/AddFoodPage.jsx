@@ -1,0 +1,415 @@
+import { useState } from "react";
+import { useNavigate } from "react-router";
+import { useApp } from "../context/AppContext";
+
+const mockFoodDatabase = [
+  { id: 1, name: "Oatmeal", photo: "", calories: 158, protein: 6, carbohydrates: 27, fat: 3, unit: "bowl" },
+  { id: 2, name: "Grilled Chicken Breast", photo: "", calories: 165, protein: 31, carbohydrates: 0, fat: 4, unit: "serving" },
+  { id: 3, name: "Banana", photo: "", calories: 89, protein: 1, carbohydrates: 23, fat: 0, unit: "piece" },
+  { id: 4, name: "Brown Rice", photo: "", calories: 216, protein: 5, carbohydrates: 45, fat: 2, unit: "cup" },
+  { id: 5, name: "Greek Yogurt", photo: "", calories: 100, protein: 17, carbohydrates: 6, fat: 1, unit: "cup" },
+  { id: 6, name: "Almonds", photo: "", calories: 164, protein: 6, carbohydrates: 6, fat: 14, unit: "handful" },
+  { id: 7, name: "Salmon Fillet", photo: "", calories: 208, protein: 28, carbohydrates: 0, fat: 10, unit: "fillet" },
+  { id: 8, name: "Avocado", photo: "", calories: 160, protein: 2, carbohydrates: 9, fat: 15, unit: "piece" },
+];
+
+const FOOD_EMOJIS = { 1:"🥣", 2:"🍗", 3:"🍌", 4:"🍚", 5:"🥛", 6:"🌰", 7:"🐟", 8:"🥑" };
+
+const styles = `
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Familjen+Grotesk:wght@400;500;600;700&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  .afp-page {
+    min-height: 100vh;
+    background: #0a0a0a;
+    color: #e0e0e0;
+    font-family: 'DM Sans', sans-serif;
+    padding-top: 64px;
+    padding-bottom: 64px;
+  }
+
+  /* Navbar */
+  .afp-navbar {
+    position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      color: #27ae60;
+      justify-content: space-between;
+      padding: 0 12px;
+      height: 75px;
+      background: rgba(10, 10, 10, 0.72);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid rgba(39, 174, 96, 0.35);
+  }
+  @media (min-width: 768px)  { .afp-navbar { padding: 0 40px; } }
+  @media (min-width: 1024px) { .afp-navbar { padding: 0 56px; } }
+
+  .afp-brand { font-size: 34px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: #f0f0f0;
+    font-family: 'Familjen Grotesk', sans-serif;
+    display: flex;
+    align-items: center;
+    line-height: 1; }
+  .afp-brand-dot { width: 7px; height: 7px; border-radius: 50%; background: #27ae60; display: inline-block; margin-right: 8px; }
+  .afp-brand-accent { color: #27ae60; }
+  .afp-avatar { width: 50px; height: 50px;
+    border-radius: 10px;
+    background: #0a1a0f;
+    border: 1px solid #1a5c32;
+    color: #27ae60;
+    font-family: 'Familjen Grotesk', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.15s, border-color 0.15s; }
+  .afp-avatar:hover { background: #0f2416; border-color: #27ae60; }
+
+  /* Layout */
+  .afp-layout { max-width: 1400px; margin: 0 auto; padding: 0 16px; }
+  @media (min-width: 768px)  { .afp-layout { padding: 0 40px; } }
+  @media (min-width: 1024px) { .afp-layout { padding: 0 56px; } }
+
+  /* Hero */
+  .afp-hero { padding: 32px 0 24px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .afp-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: #27ae60; font-family: 'DM Mono', monospace; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .afp-title { font-family: 'Familjen Grotesk', sans-serif; font-size: clamp(28px, 4vw, 40px); font-weight: 800; color: #f5f5f5; letter-spacing: -0.02em; line-height: 1.05; }
+  .afp-new-btn { display: flex; align-items: center; gap: 8px; padding: 10px 18px; background: #0d2b1a; border: 1px solid #1e5c34; border-radius: 10px; color: #27ae60; font-family: 'Familjen Grotesk', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; transition: background 0.15s, border-color 0.15s; white-space: nowrap; flex-shrink: 0; align-self: flex-end; }
+  .afp-new-btn:hover { background: #112b1a; border-color: #27ae60; }
+
+  /* Search */
+  .afp-search-wrap { position: relative; margin-bottom: 12px; }
+  .afp-search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #555; pointer-events: none; display: flex; align-items: center; }
+  .afp-search-input { width: 100%; padding: 13px 42px; background: #0f0f0f; border: 1px solid #1e1e1e; border-radius: 12px; color: #e0e0e0; font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 500; outline: none; transition: border-color 0.15s; }
+  .afp-search-input::placeholder { color: #444; }
+  .afp-search-input:focus { border-color: #27ae60; }
+  .afp-clear-btn { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); background: #1a1a1a; border: none; color: #555; width: 22px; height: 22px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: color 0.15s, background 0.15s; }
+  .afp-clear-btn:hover { color: #e0e0e0; background: #2a2a2a; }
+
+  .afp-results-info { font-size: 11px; color: #444; margin-bottom: 20px; font-family: 'DM Mono', monospace; }
+
+  /* ── Square food grid ── */
+  .afp-food-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  @media (min-width: 480px)  { .afp-food-grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (min-width: 768px)  { .afp-food-grid { grid-template-columns: repeat(4, 1fr); gap: 16px; } }
+  @media (min-width: 1024px) { .afp-food-grid { grid-template-columns: repeat(5, 1fr); } }
+  @media (min-width: 1280px) { .afp-food-grid { grid-template-columns: repeat(6, 1fr); } }
+
+  /* ── Square card ── */
+  .afp-food-card {
+    background: #0f0f0f;
+    border: 1px solid #1c1c1c;
+    border-radius: 16px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.15s;
+    position: relative;
+  }
+  .afp-food-card:hover { border-color: #2a2a2a; transform: translateY(-2px); }
+
+  /* Square image area — enforced via padding-top trick */
+  .afp-card-img-wrap {
+    width: 100%;
+    padding-top: 100%;
+    position: relative;
+    background: #151515;
+    overflow: hidden;
+  }
+  .afp-card-img-inner {
+    position: absolute;
+    inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 48px;
+  }
+  .afp-card-img-inner img { width: 100%; height: 100%; object-fit: cover; }
+
+  /* + button overlay on image */
+  .afp-card-plus {
+    position: absolute;
+    top: 8px; right: 8px;
+    width: 30px; height: 30px;
+    border-radius: 8px;
+    background: rgba(10,10,10,0.75);
+    border: 1px solid #27ae60;
+    color: #27ae60;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; line-height: 1;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.12s;
+    backdrop-filter: blur(4px);
+    z-index: 2;
+  }
+  .afp-card-plus:hover { background: #0d2b1a; transform: scale(1.1); }
+  .afp-card-plus.added { background: #27ae60; color: #fff; border-color: #27ae60; }
+
+  /* Card body */
+  .afp-card-body { padding: 10px 12px 12px; }
+  .afp-card-name { font-size: 13px; font-weight: 600; color: #f0f0f0; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: 'Familjen Grotesk', sans-serif; }
+  .afp-card-kcal { font-family: 'DM Mono', monospace; font-size: 11px; color: #c8972a; }
+
+  /* Empty state */
+  .afp-empty { background: #0f0f0f; border: 1px solid #181818; border-radius: 14px; padding: 56px 24px; text-align: center; grid-column: 1 / -1; }
+  .afp-empty-icon { font-size: 36px; margin-bottom: 12px; }
+  .afp-empty-text { font-size: 13px; color: #444; margin-bottom: 16px; }
+  .afp-empty-cta { display: inline-flex; align-items: center; gap: 6px; background: #0d2b1a; border: 1px solid #1e5c34; border-radius: 8px; padding: 8px 16px; color: #27ae60; font-size: 12px; font-weight: 600; cursor: pointer; transition: background 0.15s; font-family: 'DM Sans', sans-serif; }
+  .afp-empty-cta:hover { background: #112b1a; }
+
+  /* ── Quantity Modal ── */
+  .afp-overlay {
+    position: fixed; inset: 0; z-index: 300;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(6px);
+    display: flex; align-items: flex-end; justify-content: center;
+  }
+  @media (min-width: 640px) {
+    .afp-overlay { align-items: center; }
+  }
+
+  .afp-modal {
+    background: #111;
+    border: 1px solid #222;
+    border-radius: 20px 20px 0 0;
+    padding: 28px 24px 36px;
+    width: 100%;
+    max-width: 440px;
+    animation: slideUp 0.22s ease;
+  }
+  @media (min-width: 640px) {
+    .afp-modal { border-radius: 20px; }
+  }
+
+  @keyframes slideUp {
+    from { transform: translateY(40px); opacity: 0; }
+    to   { transform: translateY(0);    opacity: 1; }
+  }
+
+  .afp-modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .afp-modal-title { font-family: 'Familjen Grotesk', sans-serif; font-size: 18px; font-weight: 800; color: #f0f0f0; }
+  .afp-modal-close { width: 30px; height: 30px; border-radius: 8px; background: #1a1a1a; border: 1px solid #2a2a2a; color: #888; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: color 0.15s; }
+  .afp-modal-close:hover { color: #e0e0e0; }
+
+  .afp-modal-food { display: flex; align-items: center; gap: 12px; background: #0f0f0f; border: 1px solid #1c1c1c; border-radius: 12px; padding: 12px; margin-bottom: 24px; }
+  .afp-modal-emoji { font-size: 32px; width: 52px; height: 52px; background: #151515; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .afp-modal-food-name { font-size: 15px; font-weight: 700; color: #f0f0f0; margin-bottom: 3px; font-family: 'Familjen Grotesk', sans-serif; }
+  .afp-modal-food-kcal { font-family: 'DM Mono', monospace; font-size: 11px; color: #c8972a; }
+
+  .afp-modal-label { font-size: 11px; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 8px; font-family: 'DM Mono', monospace; }
+
+  .afp-qty-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .afp-qty-btn { width: 40px; height: 40px; border-radius: 10px; background: #1a1a1a; border: 1px solid #2a2a2a; color: #e0e0e0; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.12s; flex-shrink: 0; }
+  .afp-qty-btn:hover { background: #242424; }
+  .afp-qty-input { flex: 1; background: #0f0f0f; border: 1px solid #1e1e1e; border-radius: 10px; color: #f0f0f0; font-family: 'DM Mono', monospace; font-size: 20px; font-weight: 700; text-align: center; padding: 10px; outline: none; transition: border-color 0.15s; }
+  .afp-qty-input:focus { border-color: #27ae60; }
+
+  .afp-unit-select { width: 100%; background: #0f0f0f; border: 1px solid #1e1e1e; border-radius: 10px; color: #aaa; font-family: 'DM Sans', sans-serif; font-size: 13px; padding: 10px 14px; outline: none; cursor: pointer; transition: border-color 0.15s; margin-bottom: 20px; }
+  .afp-unit-select:focus { border-color: #27ae60; }
+
+  .afp-modal-macro-row { display: flex; gap: 8px; margin-bottom: 24px; }
+  .afp-modal-macro { flex: 1; background: #0f0f0f; border: 1px solid #1c1c1c; border-radius: 10px; padding: 10px; text-align: center; }
+  .afp-modal-macro-val { font-family: 'Familjen Grotesk', sans-serif; font-size: 16px; font-weight: 700; color: #e0e0e0; }
+  .afp-modal-macro-key { font-size: 9px; color: #555; text-transform: uppercase; letter-spacing: 0.1em; margin-top: 2px; font-family: 'DM Mono', monospace; }
+
+  .afp-submit-btn { width: 100%; padding: 14px; background: #27ae60; border: none; border-radius: 12px; color: #fff; font-family: 'Familjen Grotesk', sans-serif; font-size: 15px; font-weight: 800; cursor: pointer; transition: background 0.15s, transform 0.12s; letter-spacing: 0.02em; }
+  .afp-submit-btn:hover { background: #1e9652; transform: translateY(-1px); }
+  .afp-submit-btn:active { transform: translateY(0); }
+`;
+
+const UNITS = ["serving", "bowl", "cup", "piece", "fillet", "handful", "g", "ml", "oz"];
+
+function QuantityModal({ food, emoji, onClose, onSubmit }) {
+  const [qty, setQty] = useState(1);
+  const [unit, setUnit] = useState(food.unit || "serving");
+
+  const scale = qty;
+  const cal  = Math.round(food.calories * scale);
+  const prot = +(food.protein * scale).toFixed(1);
+  const carb = +(food.carbohydrates * scale).toFixed(1);
+  const fat  = +(food.fat * scale).toFixed(1);
+
+  const handleQty = val => {
+    const n = parseFloat(val);
+    if (!isNaN(n) && n >= 0) setQty(n);
+    else if (val === "") setQty("");
+  };
+
+  const handleSubmit = () => {
+    onSubmit({ ...food, qty: qty || 1, unit, calories: cal, protein: prot, carbohydrates: carb, fat });
+    onClose();
+  };
+
+  return (
+    <div className="afp-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
+      <div className="afp-modal">
+        <div className="afp-modal-header">
+          <span className="afp-modal-title">Set Quantity</span>
+          <button className="afp-modal-close" onClick={onClose}>
+            <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+
+        {/* Food preview */}
+        <div className="afp-modal-food">
+          <div className="afp-modal-emoji">{emoji}</div>
+          <div>
+            <div className="afp-modal-food-name">{food.name}</div>
+            <div className="afp-modal-food-kcal">{food.calories} kcal / serving</div>
+          </div>
+        </div>
+
+        {/* Quantity */}
+        <div className="afp-modal-label">Quantity</div>
+        <div className="afp-qty-row">
+          <button className="afp-qty-btn" onClick={() => setQty(q => Math.max(0.5, +(Number(q) - 0.5).toFixed(1)))}>−</button>
+          <input
+            className="afp-qty-input"
+            type="number" min="0.5" step="0.5"
+            value={qty}
+            onChange={e => handleQty(e.target.value)}
+          />
+          <button className="afp-qty-btn" onClick={() => setQty(q => +(Number(q) + 0.5).toFixed(1))}>+</button>
+        </div>
+
+        {/* Unit */}
+        <div className="afp-modal-label" style={{ marginTop: 12 }}>Unit</div>
+        <select className="afp-unit-select" value={unit} onChange={e => setUnit(e.target.value)}>
+          {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+        </select>
+
+        {/* Scaled macros */}
+        <div className="afp-modal-macro-row">
+          {[["Calories", cal, "kcal"], ["Protein", prot, "g"], ["Carbs", carb, "g"], ["Fat", fat, "g"]].map(([key, val, u]) => (
+            <div key={key} className="afp-modal-macro">
+              <div className="afp-modal-macro-val">{val}<span style={{ fontSize: 9, color: "#555", marginLeft: 1 }}>{u}</span></div>
+              <div className="afp-modal-macro-key">{key}</div>
+            </div>
+          ))}
+        </div>
+
+        <button className="afp-submit-btn" onClick={handleSubmit}>Log Food</button>
+      </div>
+    </div>
+  );
+}
+
+function FoodCard({ food, emoji, onPlusClick }) {
+  return (
+    <div className="afp-food-card">
+      <div className="afp-card-img-wrap">
+        <div className="afp-card-img-inner">
+          {food.photo
+            ? <img src={food.photo} alt={food.name} />
+            : emoji
+          }
+        </div>
+        <button className="afp-card-plus" onClick={e => { e.stopPropagation(); onPlusClick(food); }}>+</button>
+      </div>
+      <div className="afp-card-body">
+        <div className="afp-card-name">{food.name}</div>
+        <div className="afp-card-kcal">{food.calories} kcal</div>
+      </div>
+    </div>
+  );
+}
+
+export default function AddFoodPage() {
+  const navigate = useNavigate();
+  // const { foodDatabase, addFoodLog } = useApp();
+  const foodDatabase = mockFoodDatabase;
+  const addFoodLog = (food) => console.log("Logged:", food);
+
+  const [search, setSearch] = useState("");
+  const [modalFood, setModalFood] = useState(null);
+
+  const filtered = foodDatabase.filter(f =>
+    f.name.toLowerCase().includes(search.toLowerCase())
+  );
+
+  return (
+    <>
+      <style>{styles}</style>
+
+      <nav className="afp-navbar">
+        <div className="afp-brand">
+          Balance<span className="afp-brand-accent">-It</span>
+        </div>
+        <button className="afp-avatar" onClick={() => navigate("/profile")}>TK</button>
+      </nav>
+
+      <div className="afp-page">
+        <div className="afp-layout">
+
+          <div className="afp-hero">
+            <div>
+              <div className="afp-eyebrow">◆ Food Library</div>
+              <h1 className="afp-title">Add Food</h1>
+            </div>
+            <button className="afp-new-btn" onClick={() => navigate("/add-item")}>
+              <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              New Item
+            </button>
+          </div>
+
+          <div className="afp-search-wrap">
+            <span className="afp-search-icon">
+              <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><circle cx={11} cy={11} r={8}/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </span>
+            <input className="afp-search-input" type="text" placeholder="Search foods…" value={search} onChange={e => setSearch(e.target.value)} />
+            {search && (
+              <button className="afp-clear-btn" onClick={() => setSearch("")}>
+                <svg width={10} height={10} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            )}
+          </div>
+
+          <div className="afp-results-info">
+            {filtered.length} item{filtered.length !== 1 ? "s" : ""} {search ? "found" : "in library"}
+          </div>
+
+          <div className="afp-food-grid">
+            {filtered.length === 0 ? (
+              <div className="afp-empty">
+                <div className="afp-empty-icon">🔍</div>
+                <div className="afp-empty-text">No foods match "{search}"</div>
+                <button className="afp-empty-cta" onClick={() => navigate("/add-item")}>
+                  <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Add "{search}"
+                </button>
+              </div>
+            ) : (
+              filtered.map(food => (
+                <FoodCard
+                  key={food.id}
+                  food={food}
+                  emoji={FOOD_EMOJIS[food.id] || "🥗"}
+                  onPlusClick={setModalFood}
+                />
+              ))
+            )}
+          </div>
+
+        </div>
+      </div>
+
+      {modalFood && (
+        <QuantityModal
+          food={modalFood}
+          emoji={FOOD_EMOJIS[modalFood.id] || "🥗"}
+          onClose={() => setModalFood(null)}
+          onSubmit={addFoodLog}
+        />
+      )}
+    </>
+  );
+}
