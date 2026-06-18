@@ -1,4 +1,5 @@
 import express from "express";
+import cors from "cors";
 import itemsRouter from "./Routes/itemsRoutes.js";
 import userRouter from "./Routes/usersRoutes.js";
 import dailyStatsRouter from "./Routes/dailyStatsRoutes.js";
@@ -12,6 +13,7 @@ const app=express();
 connectDB();
 
 app.use(express.json())
+app.use(cors())
 
 app.use("/api/items",itemsRouter);
 app.use("/api/user",userRouter);

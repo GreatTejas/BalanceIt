@@ -212,6 +212,12 @@ const dailyStatSchema = new mongoose.Schema(
         folate: Number,
 
         waterContent: Number
+      },
+      {
+        timestamps: true   // ← ADDED: gives each consumedItems entry its own
+                            //   createdAt/updatedAt so the frontend can show
+                            //   the real time each food was logged (08:30 AM etc.)
+                            //   instead of falling back to undefined.
       }
     ]
   },

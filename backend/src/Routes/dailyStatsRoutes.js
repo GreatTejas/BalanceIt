@@ -6,6 +6,48 @@ import User from "../models/users.js";
 
 const dailyStatsRouter = express.Router();
 
+// ======================================
+// HELPER: build a zeroed-out stat for a day with no log
+// ======================================
+function createEmptyStat(date) {
+  return {
+    date,
+    totalCalories: 0,
+    totalProtein: 0,
+    totalCarbohydrates: 0,
+    totalFat: 0,
+    totalSaturatedFat: 0,
+
+    totalSugar: 0,
+    totalAddedSugar: 0,
+    totalFiber: 0,
+
+    totalCalcium: 0,
+    totalIron: 0,
+    totalMagnesium: 0,
+    totalPotassium: 0,
+    totalSodium: 0,
+    totalZinc: 0,
+    totalPhosphorus: 0,
+    totalIodine: 0,
+
+    totalVitaminA: 0,
+    totalVitaminB1: 0,
+    totalVitaminB2: 0,
+    totalVitaminB3: 0,
+    totalVitaminB6: 0,
+    totalVitaminB12: 0,
+    totalVitaminC: 0,
+    totalVitaminD: 0,
+    totalVitaminE: 0,
+    totalVitaminK: 0,
+    totalFolate: 0,
+
+    totalWaterContent: 0,
+
+    consumedItems: [],
+  };
+}
 
 // ======================================
 // GET ALL DAILY STATS
@@ -52,74 +94,6 @@ dailyStatsRouter.post("/", async (req, res) => {
   }
 });
 
-
-// ======================================
-// UPDATE DAILY STAT
-// ======================================
-
-dailyStatsRouter.put("/:id", async (req, res) => {
-  try {
-    const updatedDailyStat = await DailyStat.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      {
-        new: true,
-        runValidators: true
-      }
-    );
-
-    if (!updatedDailyStat) {
-      return res.status(404).json({
-        message: "Daily stat not found"
-      });
-    }
-
-    res.status(200).json({
-      message: "Daily stat updated successfully",
-      dailyStat: updatedDailyStat
-    });
-  } catch (error) {
-    console.error("Error updating daily stat:", error);
-
-    res.status(400).json({
-      message: "Failed to update daily stat",
-      error: error.message
-    });
-  }
-});
-
-
-// ======================================
-// DELETE DAILY STAT
-// ======================================
-
-dailyStatsRouter.delete("/:id", async (req, res) => {
-  try {
-    const deletedDailyStat = await DailyStat.findByIdAndDelete(
-      req.params.id
-    );
-
-    if (!deletedDailyStat) {
-      return res.status(404).json({
-        message: "Daily stat not found"
-      });
-    }
-
-    res.status(200).json({
-      message: "Daily stat deleted successfully",
-      dailyStat: deletedDailyStat
-    });
-  } catch (error) {
-    console.error("Error deleting daily stat:", error);
-
-    res.status(500).json({
-      message: "Failed to delete daily stat",
-      error: error.message
-    });
-  }
-});
-
-
 // ======================================
 // GET LAST 7 DAYS STATS OF USER
 // ======================================
@@ -130,119 +104,132 @@ dailyStatsRouter.get(
   async (req, res) => {
     try {
 
-      const stats = await DailyStat.find({
+      const history = await DailyStat.find({
         userId: req.userId
-      })
-        .sort({ date: -1 })
-        .limit(7);
-
-      res.status(200).json(stats);
-
-    } catch (error) {
-
-      console.error("Error fetching stats:", error);
-
-      res.status(500).json({
-        message: "Failed to fetch stats",
-        error: error.message
       });
-    }
-  }
-);
 
-dailyStatsRouter.get(
-  "/today",
-  authMiddleware,
-  async (req, res) => {
-    try {
+      const statMap = new Map();
 
-      const today = new Date().toISOString().split("T")[0];
+      history.forEach(stat => {
+        statMap.set(stat.date, stat.toObject());
+      });
 
-      const [stat, user] = await Promise.all([
-        DailyStat.findOne({
-          userId: req.userId,
-          date: today
-        }),
-        User.findById(req.userId)
-      ]);
+      const result = [];
 
-      if (!user) {
-        return res.status(404).json({
-          message: "User not found"
-        });
+      for (let i = 6; i >= 0; i--) {
+
+        const date = new Date();
+
+        date.setDate(date.getDate() - i);
+
+        const dateStr =
+          date.toISOString().split("T")[0];
+
+        result.push(
+          statMap.get(dateStr) ||
+          createEmptyStat(dateStr)
+        );
       }
 
-      if (!stat) {
-        return res.status(200).json({
-          calories: {
-            consumed: 0,
-            goal: user.dailyGoals.calories,
-            percentage: 0
-          }
-        });
-      }
-
-      res.status(200).json({
-
-        calories: {
-          consumed: stat.totalCalories,
-          goal: user.dailyGoals.calories,
-          percentage:
-            (stat.totalCalories / user.dailyGoals.calories) * 100
-        },
-
-        protein: {
-          consumed: stat.totalProtein,
-          goal: user.dailyGoals.protein,
-          percentage:
-            (stat.totalProtein / user.dailyGoals.protein) * 100
-        },
-
-        carbohydrates: {
-          consumed: stat.totalCarbohydrates,
-          goal: user.dailyGoals.carbohydrates,
-          percentage:
-            (stat.totalCarbohydrates /
-              user.dailyGoals.carbohydrates) * 100
-        },
-
-        fat: {
-          consumed: stat.totalFat,
-          goal: user.dailyGoals.fat,
-          percentage:
-            (stat.totalFat / user.dailyGoals.fat) * 100
-        },
-
-        iron: {
-          consumed: stat.totalIron,
-          goal: user.dailyGoals.iron,
-          percentage:
-            (stat.totalIron / user.dailyGoals.iron) * 100
-        },
-
-        vitaminC: {
-          consumed: stat.totalVitaminC,
-          goal: user.dailyGoals.vitaminC,
-          percentage:
-            (stat.totalVitaminC / user.dailyGoals.vitaminC) * 100
-        },
-
-        water: {
-          consumed: stat.totalWaterContent,
-          goal: user.dailyGoals.waterContent,
-          percentage:
-            (stat.totalWaterContent /
-              user.dailyGoals.waterContent) * 100
-        }
-
-      });
+      res.status(200).json(result);
 
     } catch (error) {
 
       console.error(error);
 
       res.status(500).json({
-        message: "Server error"
+        message: "Failed to fetch stats"
+      });
+    }
+  }
+);
+// GET /api/daily-stats/today
+dailyStatsRouter.get(
+  "/today",
+  authMiddleware,
+  async (req, res) => {
+    try {
+
+      const today =
+        new Date().toISOString().slice(0, 10);
+
+      let stat = await DailyStat.findOne({
+        userId: req.userId,
+        date: today
+      }).populate(
+        "consumedItems.itemId",
+        "image itemName"
+      );
+
+      if (!stat) {
+        stat = await DailyStat.create({
+          userId: req.userId,
+          date: today
+        });
+      }
+
+      res.status(200).json(stat);
+
+    } catch (err) {
+
+      console.error(err);
+
+      res.status(500).json({
+        message: "Internal server error"
+      });
+
+    }
+  }
+);
+
+dailyStatsRouter.post(
+  "/add-water",
+  authMiddleware,
+  async (req, res) => {
+    try {
+
+      const userId = req.userId;
+
+      const today =
+        new Date().toISOString().split("T")[0];
+
+      const updatedDailyStat =
+        await DailyStat.findOneAndUpdate(
+
+          {
+            userId,
+            date: today
+          },
+
+          {
+            $inc: {
+              totalWaterContent: 250
+            }
+          },
+
+          {
+            new: true,
+            upsert: true,
+            setDefaultsOnInsert: true
+          }
+        );
+
+      res.status(200).json({
+        message: "250ml water added",
+        totalWaterContent:
+          updatedDailyStat.totalWaterContent
+      });
+
+    } catch (error) {
+
+      console.error(
+        "Error adding water:",
+        error
+      );
+
+      res.status(500).json({
+        message: "Failed to add water",
+        error: error.message
       });
     }
   }
@@ -408,13 +395,22 @@ dailyStatsRouter.post( "/add-food", authMiddleware, async (req, res) => {
   }
 });
 
+// NOTE: now requires `date` in the body so we update the correct day's
+// document instead of whichever DailyStat Mongo happens to find first.
 dailyStatsRouter.post( "/remove-food", authMiddleware, async (req, res) => {
     try {
 
-      const { consumedItemId } = req.body;
+      const { consumedItemId, date } = req.body;
+
+      if (!consumedItemId || !date) {
+        return res.status(400).json({
+          message: "consumedItemId and date are required"
+        });
+      }
 
       const dailyStat = await DailyStat.findOne({
-        userId: req.userId
+        userId: req.userId,
+        date
       });
 
       if (!dailyStat) {
@@ -431,7 +427,7 @@ dailyStatsRouter.post( "/remove-food", authMiddleware, async (req, res) => {
         });
       }
 
-      await DailyStat.findByIdAndUpdate(
+      const updatedDailyStat = await DailyStat.findByIdAndUpdate(
         dailyStat._id,
         {
           $inc: {
@@ -475,11 +471,13 @@ dailyStatsRouter.post( "/remove-food", authMiddleware, async (req, res) => {
               _id: consumedItemId
             }
           }
-        }
+        },
+        { new: true }
       );
 
       res.status(200).json({
-        message: "Food removed successfully"
+        message: "Food removed successfully",
+        dailyStat: updatedDailyStat
       });
 
     } catch (error) {
@@ -504,21 +502,109 @@ dailyStatsRouter.get(
 
       const history = await DailyStat.find({
         userId: req.userId
-      })
-      .sort({ date: -1 })
-      .limit(days);
+      });
 
-      res.status(200).json(history);
+      const statMap = new Map();
+
+      history.forEach(stat => {
+        statMap.set(stat.date, stat.toObject());
+      });
+
+      const result = [];
+
+      for (let i = days - 1; i >= 0; i--) {
+
+        const date = new Date();
+
+        date.setDate(date.getDate() - i);
+
+        const dateStr =
+          date.toISOString().split("T")[0];
+
+        result.push(
+          statMap.get(dateStr) ||
+          createEmptyStat(dateStr)
+        );
+      }
+
+      res.status(200).json(result);
 
     } catch (error) {
 
-      console.error(error);
+      console.error("Error fetching history:", error);
 
       res.status(500).json({
-        message: "Failed to fetch history"
+        message: "Failed to fetch history",
+        error: error.message
       });
     }
   }
 );
+
+// ======================================
+// UPDATE DAILY STAT
+// ======================================
+
+dailyStatsRouter.put("/:id", async (req, res) => {
+  try {
+    const updatedDailyStat = await DailyStat.findByIdAndUpdate(
+      req.params.id,
+      req.body,
+      {
+        new: true,
+        runValidators: true
+      }
+    );
+
+    if (!updatedDailyStat) {
+      return res.status(404).json({
+        message: "Daily stat not found"
+      });
+    }
+
+    res.status(200).json({
+      message: "Daily stat updated successfully",
+      dailyStat: updatedDailyStat
+    });
+  } catch (error) {
+    console.error("Error updating daily stat:", error);
+
+    res.status(400).json({
+      message: "Failed to update daily stat",
+      error: error.message
+    });
+  }
+});
+
+
+// ======================================
+// DELETE DAILY STAT
+// ======================================
+
+dailyStatsRouter.delete("/:id", async (req, res) => {
+  try {
+    const deletedDailyStat = await DailyStat.findByIdAndDelete(
+      req.params.id
+    );
+
+    if (!deletedDailyStat) {
+      return res.status(404).json({
+        message: "Daily stat not found"
+      });
+    }
+
+    res.status(200).json({
+      message: "Daily stat deleted successfully",
+      dailyStat: deletedDailyStat
+    });
+  } catch (error) {
+    console.error("Error deleting daily stat:", error);
+
+    res.status(500).json({
+      message: "Failed to delete daily stat",
+      error: error.message
+    });
+  }
+});
 
 export default dailyStatsRouter;
