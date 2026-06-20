@@ -1,6 +1,8 @@
 import express from "express";
 import User from "../models/users.js";
 import authMiddleware from "../middleware/authMiddleware.js";
+import { uploadUserPhoto } from "../middleware/upload.js";
+import cloudinary from "../config/cloudinary.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
@@ -99,21 +101,46 @@ userRouter.get("/profile", authMiddleware, async (req, res) => {
 });
 
 // ======================================
-// UPDATE PROFILE  
+// UPDATE PROFILE (with optional photo upload)
 // ======================================
-userRouter.put("/profile", authMiddleware, async (req, res) => {
+// Frontend must send multipart/form-data when including a photo:
+//   const fd = new FormData();
+//   fd.append("name", name);
+//   fd.append("image", file);          // optional
+//   fd.append("dailyGoals", JSON.stringify(dailyGoalsObj)); // see note below
+//   api.put("/user/profile", fd, { headers: { "Content-Type": "multipart/form-data" } });
+//
+// If no photo is being changed, plain JSON still works fine (multer just
+// sees no file and req.body is parsed normally by express.json()).
+userRouter.put("/profile", authMiddleware, uploadUserPhoto.single("image"), async (req, res) => {
   try {
     const { dailyGoals, ...topLevel } = req.body;
 
     // Build a flat $set object so Mongoose merges nested fields
     // instead of replacing the entire dailyGoals subdocument.
-    // e.g.  { "dailyGoals.calories": 2200, "dailyGoals.protein": 150, name: "..." }
     const setPayload = { ...topLevel };
 
-    if (dailyGoals && typeof dailyGoals === "object") {
-      Object.entries(dailyGoals).forEach(([k, v]) => {
+    // dailyGoals arrives as a JSON string when sent via FormData (multipart
+    // forms can't carry nested objects natively) — parse it back out.
+    if (dailyGoals) {
+      const parsedGoals =
+        typeof dailyGoals === "string" ? JSON.parse(dailyGoals) : dailyGoals;
+
+      Object.entries(parsedGoals).forEach(([k, v]) => {
         setPayload[`dailyGoals.${k}`] = v;
       });
+    }
+
+    // Handle new photo upload
+    if (req.file) {
+      const existing = await User.findById(req.userId).select("image");
+      if (existing?.image?.public_id) {
+        cloudinary.uploader.destroy(existing.image.public_id).catch(() => {});
+      }
+      setPayload.image = {
+        url: req.file.path,
+        public_id: req.file.filename,
+      };
     }
 
     const updatedUser = await User.findByIdAndUpdate(
@@ -132,13 +159,17 @@ userRouter.put("/profile", authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error("Profile update error:", error);
+
+    if (req.file?.filename) {
+      cloudinary.uploader.destroy(req.file.filename).catch(() => {});
+    }
+
     res.status(400).json({
       message: "Failed to update profile",
       error: error.message,
-      errors: error.errors
+      errors: error.errors,
     });
   }
-
 });
 
 
@@ -171,6 +202,12 @@ userRouter.delete("/:id", async (req, res) => {
     if (!deletedUser) {
       return res.status(404).json({ message: "User not found" });
     }
+
+    // Clean up their Cloudinary photo too
+    if (deletedUser.image?.public_id) {
+      cloudinary.uploader.destroy(deletedUser.image.public_id).catch(() => {});
+    }
+
     res.status(200).json({ message: "User deleted successfully", user: deletedUser });
   } catch (error) {
     console.error("Error deleting user:", error);

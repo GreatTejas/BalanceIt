@@ -61,8 +61,28 @@ export function AuthProvider({ children }) {
     setUser(null);
   };
 
-  const updateProfile = async (updates) => {
-    const { data } = await api.put("/user/profile", updates);
+  const updateProfile = async (updates, photoFile) => {
+    let payload = updates;
+
+    if (photoFile) {
+      const fd = new FormData();
+      Object.entries(updates).forEach(([key, val]) => {
+        if (key === "dailyGoals" && val && typeof val === "object") {
+          fd.append("dailyGoals", JSON.stringify(val)); // nested objects must be stringified
+        } else if (val !== undefined && val !== null) {
+          fd.append(key, val);
+        }
+      });
+      fd.append("image", photoFile);
+      payload = fd;
+    }
+
+    // IMPORTANT: do NOT manually set Content-Type here. When payload is a
+    // FormData instance, axios automatically sets
+    // "multipart/form-data; boundary=..." with the correct boundary string.
+    // Setting it manually strips that boundary and the backend (multer)
+    // will fail to parse the body.
+    const { data } = await api.put("/user/profile", payload);
     setUser(data.user);
     return data;
   };

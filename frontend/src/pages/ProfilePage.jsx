@@ -256,6 +256,7 @@ function EditModal({ user, onClose, onSaved }) {
   const [saveError, setSaveError] = useState("");
 
   const [photoPreview, setPhotoPreview] = useState(user.image?.url || "");
+  const [photoFile, setPhotoFile] = useState(null); // holds the actual File object selected by the user
   const [form, setForm] = useState({
     name:          user.name          || "",
     age:           user.age           || "",
@@ -303,9 +304,8 @@ function EditModal({ user, onClose, onSaved }) {
   const handlePhoto = (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    setPhotoPreview(URL.createObjectURL(file));
-    // In production: upload to Cloudinary, get URL back
-    // For now we just preview locally
+    setPhotoFile(file);                         // keep the actual File for upload
+    setPhotoPreview(URL.createObjectURL(file)); // local preview only
   };
 
   const handleSave = async () => {
@@ -324,7 +324,7 @@ function EditModal({ user, onClose, onSaved }) {
           Object.entries(goals).map(([k, v]) => [k, Number(v) || 0])
         ),
       };
-      await updateProfile(payload);   // PUT /api/user/profile
+      await updateProfile(payload, photoFile);   // PUT /api/user/profile — photoFile triggers multipart upload when present
       onSaved();
       onClose();
     } catch (err) {
