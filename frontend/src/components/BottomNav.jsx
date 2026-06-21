@@ -31,8 +31,13 @@ export default function BottomNav() {
 
       <NavLink to="/add-food">
         {({ isActive }) => (
-          <div className={`w-13 h-13 mb-1 rounded-2xl flex items-center justify-center text-2xl font-light border ${isActive ? "bg-[#27ae60] border-[#2d8a5a] text-[#c8f0d8]" : "bg-[#0d2e1a] border-[#27ae60] text-[#4aba80]"}`}>
-            +
+          <div className="flex flex-col items-center gap-1">
+            <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={isActive ? "#27ae60" : "#FFFFFF"} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <circle cx={12} cy={12} r={9}/>
+              <line x1={12} y1={8} x2={12} y2={16}/>
+              <line x1={8} y1={12} x2={16} y2={12}/>
+            </svg>
+            <span className={`text-[10px] font-medium tracking-wide ${isActive ? "text-[#27ae60]" : "text-[#FFFFFF]"}`}>Add</span>
           </div>
         )}
       </NavLink>

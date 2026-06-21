@@ -43,8 +43,8 @@ const styles = `
   .brand-label { font-size: 26px; font-weight: 800; letter-spacing: -0.01em; color: #f0f0f0; font-family: 'Familjen Grotesk', sans-serif; display: flex; align-items: center; line-height: 1; }
   .brand-accent { color: #27ae60; }
 
-  .avatar-btn { width: 42px; height: 42px; border-radius: 10px; background: #0a1a0f; border: 1px solid #1a5c32; color: #27ae60; font-family: 'Familjen Grotesk', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background 0.15s, border-color 0.15s; }
-  .avatar-btn:hover { background: #0f2416; border-color: #27ae60; }
+  .avatar-btn { width: 36px; height: 36px; background: none; border: none; color: #555; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: color 0.15s; padding: 0; }
+  .avatar-btn:hover { color: #27ae60; }
 
   .hero-section { padding-top: 80px; padding-bottom: 4px; }
   .greeting { font-size: 15px; font-weight: 600; color: #666; margin: 0 0 4px; font-family: 'DM Sans', sans-serif; letter-spacing: 0.06em; text-transform: uppercase; }
@@ -207,7 +207,10 @@ export default function HomePage() {
       <nav className="navbar">
         <div className="brand-label">Balance<span className="brand-accent">-It</span></div>
         <button className="avatar-btn" onClick={() => navigate("/profile")}>
-          {user?.name?.split(" ").map(n => n[0]).join("") || "U"}
+          <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+            <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
+            <circle cx={12} cy={7} r={4}/>
+          </svg>
         </button>
       </nav>
 

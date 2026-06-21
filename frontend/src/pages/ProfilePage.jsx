@@ -69,8 +69,8 @@ const styles = `
 
   .pp-brand { font-size: 26px; font-weight: 800; letter-spacing: -0.01em; color: #f0f0f0; font-family: 'Familjen Grotesk', sans-serif; display: flex; align-items: center; line-height: 1; }
   .pp-brand-accent { color: #27ae60; }
-  .pp-nav-avatar { width: 44px; height: 44px; border-radius: 10px; background: #0a1a0f; border: 1px solid #1a5c32; color: #27ae60; font-family: 'Familjen Grotesk', sans-serif; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; cursor: pointer; }
-
+  .avatar-btn { width: 36px; height: 36px; background: none; border: none; color: #555; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: color 0.15s; padding: 0; }
+  .avatar-btn:hover { color: #27ae60; }
   .pp-layout { max-width: 1400px; margin: 0 auto; padding: 0 16px; }
   @media (min-width: 768px)  { .pp-layout { padding: 0 40px; } }
   @media (min-width: 1024px) { .pp-layout { padding: 0 56px; } }
@@ -508,7 +508,12 @@ export default function ProfilePage() {
 
       <nav className="pp-navbar">
         <div className="pp-brand">Balance<span className="pp-brand-accent">-It</span></div>
-        <div className="pp-nav-avatar">{initials}</div>
+        <button className="avatar-btn" onClick={() => navigate("/profile")}>
+          <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+            <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
+            <circle cx={12} cy={7} r={4}/>
+          </svg>
+        </button>
       </nav>
 
       <div className="pp-page">

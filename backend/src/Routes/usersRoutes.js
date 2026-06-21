@@ -1,5 +1,6 @@
 import express from "express";
 import User from "../models/users.js";
+import DailyStat from "../models/dailyStats.js";
 import authMiddleware from "../middleware/authMiddleware.js";
 import { uploadUserPhoto } from "../middleware/upload.js";
 import cloudinary from "../config/cloudinary.js";
@@ -198,20 +199,35 @@ userRouter.put("/:id", async (req, res) => {
 // ======================================
 userRouter.delete("/:id", async (req, res) => {
   try {
-    const deletedUser = await User.findByIdAndDelete(req.params.id);
+
+    const userId = req.params.id;
+
+    const deletedUser =
+      await User.findByIdAndDelete(userId);
+
     if (!deletedUser) {
-      return res.status(404).json({ message: "User not found" });
+      return res.status(404).json({
+        message: "User not found"
+      });
     }
 
-    // Clean up their Cloudinary photo too
-    if (deletedUser.image?.public_id) {
-      cloudinary.uploader.destroy(deletedUser.image.public_id).catch(() => {});
-    }
+    await DailyStat.deleteMany({
+      userId: userId
+    });
 
-    res.status(200).json({ message: "User deleted successfully", user: deletedUser });
+    res.status(200).json({
+      message: "User and all stats deleted successfully"
+    });
+
   } catch (error) {
-    console.error("Error deleting user:", error);
-    res.status(500).json({ message: "Failed to delete user", error: error.message });
+
+    console.error(error);
+
+    res.status(500).json({
+      message: "Failed to delete user",
+      error: error.message
+    });
+
   }
 });
 
