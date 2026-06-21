@@ -1,7 +1,8 @@
 import { createContext, useContext, useState, useEffect } from "react";
 import axios from "axios";
 
-const API = "http://localhost:5001/api";
+
+const API = import.meta.env.MODE === "development" ? "http://localhost:5001/api" : "/api";
 
 // Axios instance with auth header auto-injected
 export const api = axios.create({ baseURL: API });
