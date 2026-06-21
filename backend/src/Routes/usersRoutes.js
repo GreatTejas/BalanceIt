@@ -3,7 +3,7 @@ import User from "../models/users.js";
 import DailyStat from "../models/dailyStats.js";
 import authMiddleware from "../middleware/authMiddleware.js";
 import { uploadUserPhoto } from "../middleware/upload.js";
-import cloudinary from "../config/cloudinary.js";
+import cloudinary from "../Config/cloudinary.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
