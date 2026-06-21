@@ -1,7 +1,7 @@
 import express from "express";
 import Item from "../models/items.js";
 import upload from "../middleware/upload.js";
-import cloudinary from "../config/cloudinary.js";
+import cloudinary from "../Config/cloudinary.js";
 
 const itemsRouter = express.Router();
 
