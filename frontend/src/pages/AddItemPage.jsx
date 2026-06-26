@@ -9,7 +9,7 @@ const FIELD_GROUPS = [
       { key: "calories",      label: "Calories",        unit: "kcal", required: true },
       { key: "protein",       label: "Protein",          unit: "g" },
       { key: "carbohydrates", label: "Carbohydrates",    unit: "g" },
-      { key: "fat",           label: "Total Fat",         unit: "g" },
+      { key: "fat",           label: "Total Fat",        unit: "g" },
       { key: "saturatedFat",  label: "Saturated Fat",    unit: "g" },
       { key: "fiber",         label: "Dietary Fiber",    unit: "g" },
       { key: "totalSugar",    label: "Total Sugar",      unit: "g" },
@@ -71,14 +71,13 @@ const styles = `
   @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Familjen+Grotesk:wght@400;500;600;700&display=swap');
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
-  /* FIX 1: padding-top matches navbar height (75px), padding-bottom clears sticky submit bar */
   .aip-page {
     min-height: 100vh;
     background: #0a0a0a;
     color: #e0e0e0;
     font-family: 'DM Sans', sans-serif;
     padding-top: 75px;
-    padding-bottom: 100px;
+    padding-bottom: 120px; /* Ensures content isn't hidden behind the fixed button */
     -webkit-overflow-scrolling: touch;
   }
 
@@ -104,7 +103,6 @@ const styles = `
   @media (min-width: 900px)  { .aip-grid { grid-template-columns: 360px 1fr; gap: 24px; align-items: start; } }
   @media (min-width: 1200px) { .aip-grid { grid-template-columns: 400px 1fr; } }
 
-  /* FIX 2: sticky only on desktop — on mobile it's normal flow so scroll isn't trapped */
   .aip-left-sticky { }
   @media (min-width: 900px) { .aip-left-sticky { position: sticky; top: 88px; align-self: start; } }
 
@@ -163,8 +161,8 @@ const styles = `
   .aip-number-unit { font-size: 10px; color: #555; font-family: 'DM Mono', monospace; margin-left: 3px; }
   .aip-right-col { display: flex; flex-direction: column; gap: 12px; }
 
-  /* FIX 3: submit bar sits above content correctly on all screen sizes */
-  .aip-submit-bar { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(10,10,10,0.95); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid #1a1a1a; padding: 12px 0; z-index: 50; }
+  /* UPDATED: Fixed bottom position with high z-index to guarantee visibility */
+  .aip-submit-bar { position: fixed; bottom: 0; left: 0; width: 100%; background: rgba(10,10,10,0.95); backdrop-filter: blur(12px); border-top: 1px solid #1a1a1a; padding: 16px 0; z-index: 9999; }
   .aip-submit-inner { max-width: 1400px; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   @media (min-width: 768px)  { .aip-submit-inner { padding: 0 40px; } }
   @media (min-width: 1024px) { .aip-submit-inner { padding: 0 56px; } }
@@ -177,7 +175,6 @@ const styles = `
   .aip-submit-btn:disabled { background: #1a3a28; color: #3a6a4a; cursor: not-allowed; }
   .aip-submit-btn.success { background: #1e9652; }
 
-  /* FIX 4: smaller submit text on very small screens */
   @media (max-width: 380px) {
     .aip-submit-hint { display: none; }
     .aip-submit-btn { width: 100%; justify-content: center; }
@@ -251,18 +248,18 @@ function CollapsibleGroup({ group, form, onChange }) {
 export default function AddItemPage() {
   const navigate = useNavigate();
 
-  const [form, setForm]                 = useState(EMPTY_FORM);
-  const [imageFile, setImageFile]       = useState(null);
+  const [form, setForm]                = useState(EMPTY_FORM);
+  const [imageFile, setImageFile]      = useState(null);
   const [photoPreview, setPhotoPreview] = useState("");
-  const [saving, setSaving]             = useState(false);
-  const [success, setSuccess]           = useState(false);
-  const [error, setError]               = useState(null);
-  const [dupeName, setDupeName]         = useState(false);
+  const [saving, setSaving]            = useState(false);
+  const [success, setSuccess]          = useState(false);
+  const [error, setError]              = useState(null);
+  const [dupeName, setDupeName]        = useState(false);
 
-  const [aiPrompt, setAiPrompt]         = useState("");
-  const [aiLoading, setAiLoading]       = useState(false);
-  const [aiNotes, setAiNotes]           = useState("");
-  const [aiError, setAiError]           = useState(null);
+  const [aiPrompt, setAiPrompt]        = useState("");
+  const [aiLoading, setAiLoading]      = useState(false);
+  const [aiNotes, setAiNotes]          = useState("");
+  const [aiError, setAiError]          = useState(null);
 
   const setField = (key, val) => setForm(prev => ({ ...prev, [key]: val }));
 
@@ -368,13 +365,10 @@ export default function AddItemPage() {
           {dupeName && <div className="aip-dupe-banner">An item with this name already exists. Try a more specific name.</div>}
 
           <div className="aip-grid">
-
-            {/* Left — sticky on desktop only (FIX 2) */}
             <div className="aip-left-sticky">
               <div className="aip-card">
                 <div className="aip-identity">
 
-                  {/* Photo upload */}
                   <label className="aip-photo-label">
                     <div className={`aip-photo-box${photoPreview ? " has-photo" : ""}`}>
                       {photoPreview ? (
@@ -393,7 +387,6 @@ export default function AddItemPage() {
                     <input type="file" accept="image/*" style={{ display: "none" }} onChange={handlePhoto} />
                   </label>
 
-                  {/* Food Name */}
                   <div className="aip-field-wrap">
                     <label className="aip-field-label">
                       Food Name <span className="aip-required">*</span>
@@ -408,7 +401,6 @@ export default function AddItemPage() {
                     />
                   </div>
 
-                  {/* Quantity */}
                   <div className="aip-field-wrap">
                     <label className="aip-field-label">
                       Quantity <span className="aip-required">*</span>
@@ -424,7 +416,6 @@ export default function AddItemPage() {
                     />
                   </div>
 
-                  {/* Unit */}
                   <div className="aip-field-wrap">
                     <label className="aip-field-label">Unit <span className="aip-required">*</span></label>
                     <select
@@ -436,10 +427,8 @@ export default function AddItemPage() {
                     </select>
                   </div>
 
-                  {/* Divider */}
                   <div style={{ height: 1, background: "#181818", margin: "0 -20px", width: "calc(100% + 40px)" }} />
 
-                  {/* Ask AI */}
                   <div className="aip-field-wrap">
                     <label className="aip-field-label">
                       Extra context
@@ -470,7 +459,6 @@ export default function AddItemPage() {
                   {aiError && <div className="aip-ai-error">{aiError}</div>}
                   {aiNotes && <div style={{ fontSize: 11, color: "#666", fontFamily: "'DM Mono',monospace", lineHeight: 1.5 }}>{aiNotes}</div>}
 
-                  {/* Quick macro preview */}
                   {(form.calories || form.protein || form.carbohydrates || form.fat) && (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 6 }}>
                       {[
@@ -493,7 +481,6 @@ export default function AddItemPage() {
               </div>
             </div>
 
-            {/* Right — nutrient groups */}
             <div className="aip-right-col">
               {FIELD_GROUPS.map(group => (
                 <CollapsibleGroup key={group.title} group={group} form={form} onChange={setField} />
@@ -504,7 +491,7 @@ export default function AddItemPage() {
         </div>
       </div>
 
-      {/* FIX 3: fixed submit bar (not sticky) so it always stays at bottom of viewport */}
+      {/* FIXED BUTTON IS HERE, IT WILL HOVER OVER EVERYTHING */}
       <div className="aip-submit-bar">
         <div className="aip-submit-inner">
           <div className="aip-submit-hint">Fields marked <span>*</span> are required</div>
