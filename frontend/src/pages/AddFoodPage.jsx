@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
 import { useAuth, api } from "../context/AuthContext";
+import { useChat } from "../context/ChatContext";
 
 const styles = `
   @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Familjen+Grotesk:wght@400;500;600;700&display=swap');
@@ -282,6 +283,7 @@ function QuantityModal({ food, onClose, onSubmit, logging, logged, modalError })
 export default function AddFoodPage() {
   const navigate = useNavigate();
   const { user }  = useAuth();
+  const { triggerTip } = useChat();
 
   const [items, setItems]         = useState([]);
   const [loading, setLoading]     = useState(true);
@@ -326,6 +328,11 @@ export default function AddFoodPage() {
       });
 
       setLogged(true);
+
+      // Fetch updated stats and trigger AI tip (non-blocking)
+      api.get("/daily-stats/today").then(({ data: todayStats }) => {
+        triggerTip(food, todayStats);
+      }).catch(() => {/* silently ignore */});
 
       setTimeout(() => {
         navigate("/");

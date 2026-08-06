@@ -12,12 +12,15 @@ import AnimatedBackground from './animations/Animatedbackground'
 import BottomNav from './components/BottomNav'
 
 import { AuthProvider } from "./context/AuthContext";
+import { ChatProvider } from "./context/ChatContext";
 import ProtectedRoute from "./components/ProtectedRoute";
+import NutritionChatbot from "./components/NutritionChatbot";
 
 const App = () => {
   const location = useLocation();
   return (
     <AuthProvider>
+      <ChatProvider>
 
       <div className="min-h-screen bg-[#080808] flex flex-col">
         <AnimatedBackground />
@@ -81,8 +84,12 @@ const App = () => {
         {location.pathname !== "/login" && (
           <BottomNav />
         )}
+        {location.pathname !== "/login" && (
+          <NutritionChatbot />
+        )}
       </div>
 
+    </ChatProvider>
     </AuthProvider>
   )
 }
