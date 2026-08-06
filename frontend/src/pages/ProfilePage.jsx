@@ -57,6 +57,39 @@ const BMI_RANGES = [
 const ACTIVITY_OPTIONS = ["Sedentary", "Lightly Active", "Moderately Active", "Very Active", "Extra Active"];
 const GENDER_OPTIONS   = ["Male", "Female", "Other"];
 
+/* ── Nutrition Goal Calculator (Mifflin-St Jeor + macro splits) ── */
+function generateGoals({ age, gender, weight, height, activityLevel }) {
+  const a = Number(age), w = Number(weight), h = Number(height);
+  if (!a || !w || !h) return null;
+
+  // Step 1: BMR
+  let bmr;
+  if (gender === "Male")        bmr = 10 * w + 6.25 * h - 5 * a + 5;
+  else if (gender === "Female") bmr = 10 * w + 6.25 * h - 5 * a - 161;
+  else                          bmr = 10 * w + 6.25 * h - 5 * a - 78; // Other: midpoint
+
+  // Step 2: TDEE via activity multiplier
+  const MULTIPLIERS = {
+    "Sedentary": 1.2, "Lightly Active": 1.375,
+    "Moderately Active": 1.55, "Very Active": 1.725, "Extra Active": 1.9,
+  };
+  const calories = Math.round(bmr * (MULTIPLIERS[activityLevel] || 1.2));
+
+  // Step 3: Macro splits
+  const protein       = Math.round((calories * 0.25) / 4);
+  const carbohydrates = Math.round((calories * 0.45) / 4);
+  const fat           = Math.round((calories * 0.30) / 9);
+  const saturatedFat  = Math.round(fat * 0.33);
+  const fiber         = Math.round((calories / 1000) * 14);
+  const totalSugar    = Math.round((calories * 0.10) / 4);
+  const addedSugar    = Math.round((calories * 0.05) / 4);
+  // Water: 35ml per kg, rounded to nearest 250ml
+  const waterContent  = Math.round((35 * w) / 250) * 250;
+
+  return { calories, protein, carbohydrates, fat, saturatedFat,
+           fiber, totalSugar, addedSugar, waterContent };
+}
+
 const styles = `
   @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Familjen+Grotesk:wght@400;500;600;700&display=swap');
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -207,6 +240,17 @@ const styles = `
   @media (min-width: 400px) { .pp-goals-grid { grid-template-columns: 1fr 1fr 1fr; } }
   @keyframes spin { to { transform: rotate(360deg); } }
   .pp-spinner { width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; }
+
+  /* Auto-generate banner */
+  .pp-gen-banner { background: linear-gradient(135deg, #0d1f14 0%, #0a1520 100%); border: 1px solid #1e3a28; border-radius: 13px; padding: 14px 16px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .pp-gen-banner-text { flex: 1; min-width: 0; }
+  .pp-gen-banner-title { font-family: 'Familjen Grotesk', sans-serif; font-size: 13px; font-weight: 800; color: #e0e0e0; margin-bottom: 3px; }
+  .pp-gen-banner-sub { font-size: 10px; color: #555; font-family: 'DM Mono', monospace; line-height: 1.5; }
+  .pp-gen-btn { flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 9px 14px; background: #27ae60; border: none; border-radius: 9px; color: #fff; font-family: 'Familjen Grotesk', sans-serif; font-size: 12px; font-weight: 800; cursor: pointer; transition: background 0.15s; white-space: nowrap; }
+  .pp-gen-btn:hover:not(:disabled) { background: #1e9652; }
+  .pp-gen-btn:disabled { background: #1a3a28; color: #3a6a4a; cursor: not-allowed; }
+  .pp-gen-success { display: flex; align-items: center; gap: 6px; background: #0d2b1a; border: 1px solid #27ae60; border-radius: 8px; padding: 8px 12px; color: #27ae60; font-size: 11px; font-weight: 600; font-family: 'DM Sans', sans-serif; margin-bottom: 16px; animation: toastIn 0.2s ease; }
+  .pp-gen-warn { display: flex; align-items: center; gap: 6px; background: #1a1208; border: 1px solid #4a3a10; border-radius: 8px; padding: 8px 12px; color: #c8972a; font-size: 11px; font-weight: 600; font-family: 'DM Sans', sans-serif; margin-bottom: 16px; animation: toastIn 0.2s ease; }
 `;
 
 function Chevron({ open }) {
@@ -263,6 +307,7 @@ function EditModal({ user, onClose, onSaved }) {
     weight:        user.weight        || "",
     height:        user.height        || "",
     gender:        user.gender        || "Male",
+    activityLevel: user.activityLevel || "Sedentary",
   });
 
   // Goals — map from user.dailyGoals
@@ -301,6 +346,29 @@ function EditModal({ user, onClose, onSaved }) {
   const setF = (k, v) => setForm(p => ({ ...p, [k]: v }));
   const setG = (k, v) => setGoals(p => ({ ...p, [k]: v }));
 
+  const [generating, setGenerating] = useState(false);
+  const [genMsg, setGenMsg] = useState(null); // { type: 'success'|'warn', text }
+
+  const handleGenerate = () => {
+    const { age, gender, weight, height, activityLevel } = form;
+    if (!age || !weight || !height) {
+      setGenMsg({ type: "warn", text: "Please fill in Age, Weight, and Height in the Details tab first." });
+      setTimeout(() => setGenMsg(null), 4000);
+      return;
+    }
+    setGenerating(true);
+    // Small delay for perceived "thinking" effect
+    setTimeout(() => {
+      const computed = generateGoals({ age, gender, weight, height, activityLevel });
+      if (computed) {
+        setGoals(prev => ({ ...prev, ...computed }));
+        setGenMsg({ type: "success", text: `Goals generated for ${activityLevel.toLowerCase()} ${gender.toLowerCase()} · ${Math.round(computed.calories)} kcal/day` });
+        setTimeout(() => setGenMsg(null), 5000);
+      }
+      setGenerating(false);
+    }, 600);
+  };
+
   const handlePhoto = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -314,11 +382,12 @@ function EditModal({ user, onClose, onSaved }) {
     try {
       // Build payload matching your mongoose schema exactly
       const payload = {
-        name:   form.name,
-        age:    Number(form.age)    || 0,
-        weight: Number(form.weight) || 0,
-        height: Number(form.height) || 0,
-        gender: form.gender,
+        name:          form.name,
+        age:           Number(form.age)    || 0,
+        weight:        Number(form.weight) || 0,
+        height:        Number(form.height) || 0,
+        gender:        form.gender,
+        activityLevel: form.activityLevel,
         // dailyGoals is the schema field name
         dailyGoals: Object.fromEntries(
           Object.entries(goals).map(([k, v]) => [k, Number(v) || 0])
@@ -413,12 +482,42 @@ function EditModal({ user, onClose, onSaved }) {
                       <input className="pp-form-input" type="number" min="1" step="0.1" value={form.height} onChange={e=>setF("height",e.target.value)} />
                     </div>
                   </div>
+                  <div className="pp-form-field" style={{ marginTop:10 }}>
+                    <label className="pp-form-label">Activity Level</label>
+                    <select className="pp-form-select" value={form.activityLevel} onChange={e=>setF("activityLevel",e.target.value)}>
+                      {ACTIVITY_OPTIONS.map(a=><option key={a}>{a}</option>)}
+                    </select>
+                    <span style={{ fontSize:10, color:"#444", fontFamily:"'DM Mono',monospace", marginTop:3 }}>Used to calculate your daily calorie goal</span>
+                  </div>
                 </div>
               </div>
             </div>
           </>}
 
           {tab === "goals" && <>
+            {/* Auto-Generate Banner */}
+            <div className="pp-gen-banner">
+              <div className="pp-gen-banner-text">
+                <div className="pp-gen-banner-title">✦ Auto-Generate Goals</div>
+                <div className="pp-gen-banner-sub">Mifflin-St Jeor formula · standard macro splits<br/>Set activity level in Details tab first</div>
+              </div>
+              <button className="pp-gen-btn" onClick={handleGenerate} disabled={generating}>
+                {generating
+                  ? <><span className="pp-spinner" style={{ borderTopColor:"#fff", width:11, height:11 }} /> Generating…</>
+                  : <>Generate →</>}
+              </button>
+            </div>
+
+            {/* Generation feedback */}
+            {genMsg && (
+              <div className={genMsg.type === "success" ? "pp-gen-success" : "pp-gen-warn"}>
+                {genMsg.type === "success"
+                  ? <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  : <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round"><circle cx={12} cy={12} r={10}/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>}
+                {genMsg.text}
+              </div>
+            )}
+
             {/* Water */}
             <div className="pp-form-section">
               <div className="pp-form-sec-title">Water <span className="pp-form-sec-line" /></div>
