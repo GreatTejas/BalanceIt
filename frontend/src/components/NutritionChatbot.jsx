@@ -218,8 +218,13 @@ export default function NutritionChatbot() {
                 <div className={`nc-msg-avatar ${msg.role}`}>
                   {msg.role === "bot" ? "🤖" : "👤"}
                 </div>
-                <div className={`nc-bubble ${msg.role}`}>
-                  {msg.text}
+                <div className={`nc-bubble ${msg.role}`} style={msg.isLog ? { borderColor: "rgba(39,174,96,0.4)", background: "#0d1f14" } : {}}>
+                  {/* Render **bold** markdown simply */}
+                  <span dangerouslySetInnerHTML={{
+                    __html: msg.text
+                      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+                      .replace(/\n/g, "<br/>")
+                  }} />
                   <div style={{ fontSize: 9, marginTop: 4, opacity: 0.5, textAlign: msg.role === "user" ? "right" : "left", fontFamily: "'DM Mono', monospace" }}>
                     {fmtTime(msg.timestamp)}
                   </div>

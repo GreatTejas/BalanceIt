@@ -16,7 +16,7 @@ export function ChatProvider({ children }) {
   const toggleChat = () => setIsOpen(o => !o);
   const dismissTip = () => setPendingTip(null);
 
-  // Send a chat message — fetches today's stats for context
+  // Send a chat message — first checks if it's a food log intent
   const sendMessage = useCallback(async (text) => {
     if (!text?.trim()) return;
 
@@ -25,7 +25,37 @@ export function ChatProvider({ children }) {
     setIsTyping(true);
 
     try {
-      // Fetch today's stats to build context
+      // ── Step 1: Check if this is a food logging intent ──────────────
+      const logRes = await api.post("/gemini/log-food", { message: text.trim() });
+      const logData = logRes.data;
+
+      if (logData.isLogIntent) {
+        if (logData.logged) {
+          // ✅ Successfully logged
+          const qty      = logData.quantity;
+          const foodName = logData.item.itemName;
+          const kcal     = logData.calories;
+
+          const confirmMsg = `✅ Logged ${qty} ${logData.unit}${qty > 1 ? "s" : ""} of **${foodName}** (${kcal} kcal). Your food log has been updated!`;
+
+          setMessages(prev => [...prev, { role: "bot", text: confirmMsg, timestamp: new Date(), isLog: true }]);
+
+          // Trigger auto-tip with updated stats
+          api.get("/daily-stats/today").then(({ data: todayStats }) => {
+            triggerTip({ itemName: foodName, calories: logData.item.calories }, todayStats);
+          }).catch(() => {});
+
+        } else {
+          // ❌ Food not in database
+          const notFoundMsg = `❌ I couldn't find **"${logData.foodName}"** in your food database. Visit the **Add Food** page to add it first, then you can log it here!`;
+          setMessages(prev => [...prev, { role: "bot", text: notFoundMsg, timestamp: new Date() }]);
+        }
+
+        setIsTyping(false);
+        return; // Don't proceed to normal chat
+      }
+
+      // ── Step 2: Not a log intent → normal chat with context ─────────
       const [statsRes, profileRes] = await Promise.allSettled([
         api.get("/daily-stats/today"),
         api.get("/user/profile"),
@@ -35,7 +65,6 @@ export function ChatProvider({ children }) {
       const profile    = profileRes.status === "fulfilled" ? profileRes.value.data : {};
       const goals      = profile.dailyGoals || {};
 
-      // Build remaining macros
       const remaining = {
         calories:      Math.max(0, (goals.calories || 2000) - (todayStats.totalCalories || 0)),
         protein:       Math.max(0, (goals.protein  || 50)   - (todayStats.totalProtein  || 0)),
@@ -45,7 +74,6 @@ export function ChatProvider({ children }) {
         water:         Math.max(0, (goals.waterContent || 3000) - (todayStats.totalWaterContent || 0)),
       };
 
-      // Format food log for context
       const todayLog = (todayStats.consumedItems || []).map(item => ({
         itemName:      item.itemName,
         calories:      item.calories || 0,
@@ -54,7 +82,6 @@ export function ChatProvider({ children }) {
         fat:           item.fat || 0,
       }));
 
-      // Get last 10 messages as history (skip the initial bot greeting)
       const history = messages.slice(1).slice(-10);
 
       const { data } = await api.post("/gemini/chat", {
@@ -63,11 +90,8 @@ export function ChatProvider({ children }) {
         context: { todayLog, goals, remaining, profile },
       });
 
-      setMessages(prev => [...prev, {
-        role: "bot",
-        text: data.reply,
-        timestamp: new Date(),
-      }]);
+      setMessages(prev => [...prev, { role: "bot", text: data.reply, timestamp: new Date() }]);
+
     } catch (err) {
       const errMsg = err.response?.data?.message || "AI coach is unavailable right now. Try again shortly.";
       setMessages(prev => [...prev, { role: "bot", text: errMsg, timestamp: new Date() }]);
@@ -75,6 +99,7 @@ export function ChatProvider({ children }) {
       setIsTyping(false);
     }
   }, [messages]);
+
 
   // Trigger auto-tip after food is logged
   const triggerTip = useCallback(async (food, todayStats) => {

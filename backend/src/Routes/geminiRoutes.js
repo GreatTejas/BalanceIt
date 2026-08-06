@@ -1,5 +1,8 @@
 import express from "express";
 import authMiddleware from "../middleware/authMiddleware.js";
+import Item from "../models/items.js";
+import DailyStat from "../models/dailyStats.js";
+
 
 const geminiRouter = express.Router();
 
@@ -245,6 +248,186 @@ Write exactly ONE short, friendly, data-specific sentence (max 25 words). Use ac
   } catch (error) {
     console.error("Food tip error:", error);
     res.status(500).json({ tip: "Great choice! Keep tracking your meals." });
+  }
+});
+
+// ======================================
+// POST /api/gemini/log-food
+// Natural-language food logging agent
+// body: { message }
+// Returns: { isLogIntent, logged, item?, quantity?, calories?, foodName? }
+// ======================================
+geminiRouter.post("/log-food", authMiddleware, async (req, res) => {
+  try {
+    if (!GEMINI_API_KEY) return res.status(500).json({ message: "Gemini API key not configured on server" });
+
+    const { message } = req.body;
+    if (!message?.trim()) return res.status(400).json({ message: "message is required" });
+
+    // ── Step 1: Parse intent with Gemini ──────────────────────────────
+    const parsePrompt = `You are a food logging intent parser. Analyze this message and respond with JSON only.
+
+Message: "${message.trim()}"
+
+Determine if the user is trying to log/add food they ate or drank.
+Log intents include phrases like: "I ate", "I had", "add", "log", "I drank", "ate", "had", "I just ate", "I consumed".
+
+Respond with this exact JSON:
+{
+  "isLogIntent": true or false,
+  "foodName": "name of the food item (lowercase, clean name)" or null,
+  "quantity": number (default 1 if not specified) or null,
+  "unit": "serving/ml/g/piece/cup/bowl" or null
+}
+
+Examples:
+- "I ate an apple" → { "isLogIntent": true, "foodName": "apple", "quantity": 1, "unit": "piece" }
+- "add two bananas" → { "isLogIntent": true, "foodName": "banana", "quantity": 2, "unit": "piece" }
+- "log 250ml milk" → { "isLogIntent": true, "foodName": "milk", "quantity": 250, "unit": "ml" }
+- "I had chicken biryani for lunch" → { "isLogIntent": true, "foodName": "chicken biryani", "quantity": 1, "unit": "serving" }
+- "Am I eating enough protein?" → { "isLogIntent": false, "foodName": null, "quantity": null, "unit": null }`;
+
+    const parseResponse = await fetch(CHAT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: parsePrompt }] }],
+        generationConfig: { temperature: 0.1, maxOutputTokens: 100, responseMimeType: "application/json" },
+      }),
+    });
+
+    if (!parseResponse.ok) {
+      return res.status(200).json({ isLogIntent: false });
+    }
+
+    const parseData = await parseResponse.json();
+    const rawText  = parseData?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+
+    let parsed;
+    try { parsed = JSON.parse(rawText); }
+    catch { return res.status(200).json({ isLogIntent: false }); }
+
+    // Not a log intent — let the caller handle as a regular chat message
+    if (!parsed.isLogIntent || !parsed.foodName) {
+      return res.status(200).json({ isLogIntent: false });
+    }
+
+    const { foodName, quantity = 1, unit = "serving" } = parsed;
+
+    // ── Step 2: Fuzzy-search Items DB ─────────────────────────────────
+    // Try exact match first, then progressively looser matches
+    const words   = foodName.trim().split(/\s+/);
+    const regexes = [
+      new RegExp(`^${foodName}$`, "i"),                          // exact
+      new RegExp(foodName.replace(/\s+/g, ".*"), "i"),           // all words in order
+      new RegExp(words.map(w => `(?=.*${w})`).join(""), "i"),    // all words (any order)
+      new RegExp(words[0], "i"),                                  // first word only
+    ];
+
+    let item = null;
+    for (const regex of regexes) {
+      item = await Item.findOne({ itemName: regex });
+      if (item) break;
+    }
+
+    // Food not found in DB
+    if (!item) {
+      return res.status(200).json({
+        isLogIntent: true,
+        logged: false,
+        foodName: parsed.foodName,
+      });
+    }
+
+    // ── Step 3: Log it to today's DailyStat ──────────────────────────
+    const today      = new Date().toISOString().slice(0, 10);
+    const userId     = req.userId;
+    const multiplier = Number(quantity) || 1;
+
+    await DailyStat.findOneAndUpdate(
+      { userId, date: today },
+      {
+        $inc: {
+          totalCalories:      item.calories      * multiplier,
+          totalProtein:       item.protein       * multiplier,
+          totalCarbohydrates: item.carbohydrates * multiplier,
+          totalFat:           item.fat           * multiplier,
+          totalSaturatedFat:  item.saturatedFat  * multiplier,
+          totalSugar:         item.totalSugar    * multiplier,
+          totalAddedSugar:    item.addedSugar    * multiplier,
+          totalFiber:         item.fiber         * multiplier,
+          totalCalcium:       item.calcium       * multiplier,
+          totalIron:          item.iron          * multiplier,
+          totalMagnesium:     item.magnesium     * multiplier,
+          totalPotassium:     item.potassium     * multiplier,
+          totalSodium:        item.sodium        * multiplier,
+          totalZinc:          item.zinc          * multiplier,
+          totalPhosphorus:    item.phosphorus    * multiplier,
+          totalIodine:        item.iodine        * multiplier,
+          totalVitaminA:      item.vitaminA      * multiplier,
+          totalVitaminB1:     item.vitaminB1     * multiplier,
+          totalVitaminB2:     item.vitaminB2     * multiplier,
+          totalVitaminB3:     item.vitaminB3     * multiplier,
+          totalVitaminB6:     item.vitaminB6     * multiplier,
+          totalVitaminB12:    item.vitaminB12    * multiplier,
+          totalVitaminC:      item.vitaminC      * multiplier,
+          totalVitaminD:      item.vitaminD      * multiplier,
+          totalVitaminE:      item.vitaminE      * multiplier,
+          totalVitaminK:      item.vitaminK      * multiplier,
+          totalFolate:        item.folate        * multiplier,
+          totalWaterContent:  item.waterContent  * multiplier,
+        },
+        $push: {
+          consumedItems: {
+            itemId:        item._id,
+            itemName:      item.itemName,
+            quantity:      multiplier,
+            calories:      item.calories      * multiplier,
+            protein:       item.protein       * multiplier,
+            carbohydrates: item.carbohydrates * multiplier,
+            fat:           item.fat           * multiplier,
+            saturatedFat:  item.saturatedFat  * multiplier,
+            totalSugar:    item.totalSugar    * multiplier,
+            addedSugar:    item.addedSugar    * multiplier,
+            fiber:         item.fiber         * multiplier,
+            calcium:       item.calcium       * multiplier,
+            iron:          item.iron          * multiplier,
+            magnesium:     item.magnesium     * multiplier,
+            potassium:     item.potassium     * multiplier,
+            sodium:        item.sodium        * multiplier,
+            zinc:          item.zinc          * multiplier,
+            phosphorus:    item.phosphorus    * multiplier,
+            iodine:        item.iodine        * multiplier,
+            vitaminA:      item.vitaminA      * multiplier,
+            vitaminB1:     item.vitaminB1     * multiplier,
+            vitaminB2:     item.vitaminB2     * multiplier,
+            vitaminB3:     item.vitaminB3     * multiplier,
+            vitaminB6:     item.vitaminB6     * multiplier,
+            vitaminB12:    item.vitaminB12    * multiplier,
+            vitaminC:      item.vitaminC      * multiplier,
+            vitaminD:      item.vitaminD      * multiplier,
+            vitaminE:      item.vitaminE      * multiplier,
+            vitaminK:      item.vitaminK      * multiplier,
+            folate:        item.folate        * multiplier,
+            waterContent:  item.waterContent  * multiplier,
+          },
+        },
+      },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    );
+
+    res.status(200).json({
+      isLogIntent: true,
+      logged:      true,
+      item:        { _id: item._id, itemName: item.itemName, calories: item.calories },
+      quantity:    multiplier,
+      unit,
+      calories:    Math.round(item.calories * multiplier),
+    });
+
+  } catch (error) {
+    console.error("Log food agent error:", error);
+    res.status(500).json({ message: "Failed to process food log", error: error.message });
   }
 });
 
