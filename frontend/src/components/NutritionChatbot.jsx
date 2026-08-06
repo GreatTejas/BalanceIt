@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { useNavigate } from "react-router";
 import { useChat } from "../context/ChatContext";
 
 const QUICK_CHIPS = [
@@ -126,6 +127,7 @@ const chatStyles = `
 
 export default function NutritionChatbot() {
   const { isOpen, toggleChat, closeChat, messages, isTyping, sendMessage, pendingTip, dismissTip } = useChat();
+  const navigate = useNavigate();
   const [input, setInput]   = useState("");
   const messagesEndRef       = useRef(null);
   const inputRef             = useRef(null);
@@ -144,7 +146,7 @@ export default function NutritionChatbot() {
     const text = input.trim();
     if (!text || isTyping) return;
     setInput("");
-    sendMessage(text);
+    sendMessage(text, navigate);
   };
 
   const handleKeyDown = (e) => {
@@ -153,7 +155,7 @@ export default function NutritionChatbot() {
 
   const handleChip = (chip) => {
     if (isTyping) return;
-    sendMessage(chip);
+    sendMessage(chip, navigate);
   };
 
   const fmtTime = (ts) => {

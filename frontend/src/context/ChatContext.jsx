@@ -17,7 +17,7 @@ export function ChatProvider({ children }) {
   const dismissTip = () => setPendingTip(null);
 
   // Send a chat message — first checks if it's a food log intent
-  const sendMessage = useCallback(async (text) => {
+  const sendMessage = useCallback(async (text, navigate) => {
     if (!text?.trim()) return;
 
     const userMsg = { role: "user", text: text.trim(), timestamp: new Date() };
@@ -46,9 +46,25 @@ export function ChatProvider({ children }) {
           }).catch(() => {});
 
         } else {
-          // ❌ Food not in database
-          const notFoundMsg = `❌ I couldn't find **"${logData.foodName}"** in your food database. Visit the **Add Food** page to add it first, then you can log it here!`;
-          setMessages(prev => [...prev, { role: "bot", text: notFoundMsg, timestamp: new Date() }]);
+          // ❌ Food not in database -> Redirect to Add Item page with AI auto-fill
+          const foodTitle = logData.foodName.charAt(0).toUpperCase() + logData.foodName.slice(1);
+          const redirectMsg = `✨ **"${foodTitle}"** isn't in your library yet! Taking you to **Add Food Item** to auto-fill its nutrition with AI...`;
+          
+          setMessages(prev => [...prev, { role: "bot", text: redirectMsg, timestamp: new Date() }]);
+
+          if (navigate) {
+            setTimeout(() => {
+              setIsOpen(false);
+              navigate("/add-item", {
+                state: {
+                  prefillName: logData.foodName,
+                  autoLog: true,
+                  quantity: logData.quantity || 1,
+                  unit: logData.unit || "serving",
+                },
+              });
+            }, 1000);
+          }
         }
 
         setIsTyping(false);

@@ -1,6 +1,7 @@
-import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useState, useEffect } from "react";
+import { useNavigate, useLocation } from "react-router";
 import { api } from "../context/AuthContext";
+import { useChat } from "../context/ChatContext";
 
 const FIELD_GROUPS = [
   {
@@ -59,7 +60,7 @@ const NUTRIENT_KEYS = [
 ];
 
 const EMPTY_FORM = {
-  itemName: "", unit: "PPC", quantity: "",
+  itemName: "", unit: "PPC", quantity: "1",
   calories: "", protein: "", carbohydrates: "", fat: "", saturatedFat: "",
   totalSugar: "", addedSugar: "", fiber: "", waterContent: "",
   calcium: "", iron: "", magnesium: "", potassium: "", sodium: "", zinc: "", phosphorus: "", iodine: "",
@@ -77,7 +78,7 @@ const styles = `
     color: #e0e0e0;
     font-family: 'DM Sans', sans-serif;
     padding-top: 75px;
-    padding-bottom: 120px; /* Ensures content isn't hidden behind the fixed button */
+    padding-bottom: 120px;
     -webkit-overflow-scrolling: touch;
   }
 
@@ -113,6 +114,8 @@ const styles = `
   .aip-photo-box { width: 100%; aspect-ratio: 16/9; border-radius: 12px; overflow: hidden; background: #141414; border: 1px dashed #2a2a2a; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; transition: border-color 0.15s; }
   .aip-photo-box:hover { border-color: #27ae60; }
   .aip-photo-box.has-photo { border-style: solid; border-color: #1e1e1e; }
+  .aip-photo-box.highlight { border-color: #27ae60; border-width: 2px; animation: pulseGlow 1.5s infinite alternate; }
+  @keyframes pulseGlow { from { box-shadow: 0 0 5px rgba(39,174,96,0.3); } to { box-shadow: 0 0 15px rgba(39,174,96,0.7); } }
   .aip-photo-box img { width: 100%; height: 100%; object-fit: cover; }
   .aip-photo-icon { color: #333; }
   .aip-photo-hint { font-size: 11px; color: #444; font-family: 'DM Mono', monospace; letter-spacing: 0.05em; }
@@ -161,7 +164,6 @@ const styles = `
   .aip-number-unit { font-size: 10px; color: #555; font-family: 'DM Mono', monospace; margin-left: 3px; }
   .aip-right-col { display: flex; flex-direction: column; gap: 12px; }
 
-  /* UPDATED: Fixed bottom position with high z-index to guarantee visibility */
   .aip-submit-bar { position: fixed; bottom: 0; left: 0; width: 100%; background: rgba(10,10,10,0.95); backdrop-filter: blur(12px); border-top: 1px solid #1a1a1a; padding: 16px 0; z-index: 9999; }
   .aip-submit-inner { max-width: 1400px; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   @media (min-width: 768px)  { .aip-submit-inner { padding: 0 40px; } }
@@ -247,6 +249,11 @@ function CollapsibleGroup({ group, form, onChange }) {
 
 export default function AddItemPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { triggerTip } = useChat();
+
+  const prefillState = location.state || {};
+  const { prefillName, autoLog, quantity: prefillQty } = prefillState;
 
   const [form, setForm]                = useState(EMPTY_FORM);
   const [imageFile, setImageFile]      = useState(null);
@@ -262,6 +269,46 @@ export default function AddItemPage() {
   const [aiError, setAiError]          = useState(null);
 
   const setField = (key, val) => setForm(prev => ({ ...prev, [key]: val }));
+
+  // Auto-fill from AI agent redirect
+  useEffect(() => {
+    if (prefillName) {
+      const formattedName = prefillName.charAt(0).toUpperCase() + prefillName.slice(1);
+      setForm(prev => ({
+        ...prev,
+        itemName: formattedName,
+        quantity: String(prefillQty || 1),
+      }));
+
+      // Automatically trigger AI nutrition lookup
+      (async () => {
+        setAiLoading(true);
+        setAiError(null);
+        try {
+          const { data } = await api.post("/gemini/food-details", {
+            itemName: formattedName,
+          });
+
+          const updates = {};
+          NUTRIENT_KEYS.forEach(key => {
+            if (data.nutrients[key] != null && data.nutrients[key] !== 0) {
+              updates[key] = String(data.nutrients[key]);
+            }
+          });
+          if (data.suggestedUnit && ITEM_UNITS.includes(data.suggestedUnit)) {
+            updates.unit = data.suggestedUnit;
+          }
+
+          setForm(prev => ({ ...prev, ...updates }));
+          if (data.notes) setAiNotes(data.notes);
+        } catch (err) {
+          setAiError("AI auto-fill failed. You can enter values manually.");
+        } finally {
+          setAiLoading(false);
+        }
+      })();
+    }
+  }, [prefillName]);
 
   const handlePhoto = (e) => {
     const file = e.target.files[0];
@@ -319,12 +366,34 @@ export default function AddItemPage() {
         if (v !== "" && v !== undefined) payload.append(k, Number(v) || 0);
       });
 
-      await api.post("/items", payload, {
+      const { data: createRes } = await api.post("/items", payload, {
         headers: { "Content-Type": "multipart/form-data" },
       });
 
-      setSuccess(true);
-      setTimeout(() => navigate("/add-food"), 1200);
+      const newItem = createRes.item;
+
+      // If requested via AI Agent to autoLog, log it directly to today's stats!
+      if (autoLog && newItem?._id) {
+        const today = new Date().toISOString().slice(0, 10);
+        const qtyMultiplier = Number(form.quantity) || 1;
+
+        await api.post("/daily-stats/add-food", {
+          itemId: newItem._id,
+          quantity: qtyMultiplier,
+          date: today,
+        });
+
+        // Trigger AI coach tip
+        api.get("/daily-stats/today").then(({ data: todayStats }) => {
+          triggerTip(newItem, todayStats);
+        }).catch(() => {});
+
+        setSuccess(true);
+        setTimeout(() => navigate("/"), 1200);
+      } else {
+        setSuccess(true);
+        setTimeout(() => navigate("/add-food"), 1200);
+      }
     } catch (err) {
       if (err.response?.status === 400 && err.response?.data?.message?.includes("already exists")) {
         setDupeName(true);
@@ -361,6 +430,32 @@ export default function AddItemPage() {
             <p className="aip-subtitle">Add a custom food to your library</p>
           </div>
 
+          {prefillName && (
+            <div style={{
+              background: "#0d2b1a",
+              border: "1px solid #1e5c34",
+              borderRadius: 14,
+              padding: "14px 18px",
+              marginBottom: 20,
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+            }}>
+              <div style={{ fontSize: 24, flexShrink: 0 }}>🤖</div>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 14, fontWeight: 700, color: "#27ae60", fontFamily: "'Familjen Grotesk', sans-serif" }}>
+                  AI Auto-Filled Nutrition for "{form.itemName || prefillName}"
+                </div>
+                <div style={{ fontSize: 11, color: "#aaa", marginTop: 2, fontFamily: "'DM Sans', sans-serif" }}>
+                  {aiLoading
+                    ? "Fetching nutritional metrics from Gemini AI..."
+                    : "Nutrition metrics auto-filled! Please upload a food photo below and click Save & Log Food."
+                  }
+                </div>
+              </div>
+            </div>
+          )}
+
           {error    && <div className="aip-error">{error}</div>}
           {dupeName && <div className="aip-dupe-banner">An item with this name already exists. Try a more specific name.</div>}
 
@@ -370,7 +465,7 @@ export default function AddItemPage() {
                 <div className="aip-identity">
 
                   <label className="aip-photo-label">
-                    <div className={`aip-photo-box${photoPreview ? " has-photo" : ""}`}>
+                    <div className={`aip-photo-box${photoPreview ? " has-photo" : ""}${!photoPreview && prefillName ? " highlight" : ""}`}>
                       {photoPreview ? (
                         <img src={photoPreview} alt="Preview" />
                       ) : (
@@ -505,9 +600,9 @@ export default function AddItemPage() {
                 <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
                   <polyline points="20 6 9 17 4 12"/>
                 </svg>
-                Added to Library
+                {autoLog ? "Saved & Logged!" : "Added to Library"}
               </>
-            ) : saving ? "Saving…" : "Save Food Item"}
+            ) : saving ? (autoLog ? "Saving & Logging…" : "Saving…") : (autoLog ? "Save & Log Food" : "Save Food Item")}
           </button>
         </div>
       </div>
