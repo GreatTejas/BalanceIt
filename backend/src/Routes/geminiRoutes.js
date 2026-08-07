@@ -183,7 +183,12 @@ All values must be numbers only (no units in the number fields). Units expected:
 // ======================================
 geminiRouter.post("/chat", authMiddleware, async (req, res) => {
   try {
-    if (!getApiKey()) return res.status(500).json({ message: "Gemini API key not configured on server" });
+    const key = getApiKey();
+    if (!key || !key.startsWith("AIza")) {
+      return res.status(200).json({
+        reply: "⚠️ Gemini API key missing or invalid. Please get a free API key from https://aistudio.google.com/app/apikey (starts with 'AIzaSy...') and set GEMINI_CHAT_API_KEY in backend/.env!"
+      });
+    }
 
     const { message, history = [], context = {} } = req.body;
     if (!message?.trim()) return res.status(400).json({ message: "message is required" });
@@ -297,7 +302,8 @@ Write exactly ONE short, friendly, data-specific sentence (max 25 words). Use ac
 // ======================================
 geminiRouter.post("/log-food", authMiddleware, async (req, res) => {
   try {
-    if (!getApiKey()) return res.status(500).json({ message: "Gemini API key not configured on server" });
+    const key = getApiKey();
+    if (!key || !key.startsWith("AIza")) return res.status(200).json({ isLogIntent: false });
 
     const { message } = req.body;
     if (!message?.trim()) return res.status(400).json({ message: "message is required" });
