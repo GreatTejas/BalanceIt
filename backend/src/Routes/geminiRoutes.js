@@ -20,7 +20,7 @@ function getApiKey() {
   return key;
 }
 
-const GEMINI_MODEL = "gemini-3.5-flash";
+const GEMINI_MODEL = "gemini-1.5-flash";
 const CHAT_MODEL   = "gemini-1.5-flash";
 
 function getGeminiUrl(modelName) {
