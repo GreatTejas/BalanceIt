@@ -205,8 +205,9 @@ Answer the user's question using this data. Be specific with numbers when releva
     });
 
     if (!geminiResponse.ok) {
-      console.error("Gemini chat error:", geminiResponse.status, await geminiResponse.text());
-      return res.status(502).json({ message: "AI service unavailable right now" });
+      const errText = await geminiResponse.text();
+      console.error(`Gemini API Error (status ${geminiResponse.status}):`, errText);
+      return res.status(502).json({ message: `AI service error: ${errText.includes("API_KEY_INVALID") || errText.includes("API key not valid") ? "Invalid API Key" : "AI service unavailable right now"}` });
     }
 
     const data  = await geminiResponse.json();
@@ -311,6 +312,7 @@ Examples:
 
 
     if (!parseResponse.ok) {
+      console.error("Gemini log-food intent parse error:", parseResponse.status, await parseResponse.text());
       return res.status(200).json({ isLogIntent: false });
     }
 
