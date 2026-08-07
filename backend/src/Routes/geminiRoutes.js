@@ -35,10 +35,27 @@ function getApiKey() {
 const GEMINI_MODEL = "gemini-1.5-flash";
 const CHAT_MODEL   = "gemini-1.5-flash";
 
-function getGeminiUrl(modelName) {
+async function callGeminiApi(modelName, payload) {
   const apiKey = getApiKey();
-  return `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+  if (!apiKey) throw new Error("No Gemini API key configured");
+
+  const isBearer = apiKey.startsWith("AQ.") || apiKey.startsWith("ya29.");
+  const url = isBearer
+    ? `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`
+    : `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+
+  const headers = { "Content-Type": "application/json" };
+  if (isBearer) {
+    headers["Authorization"] = `Bearer ${apiKey}`;
+  }
+
+  return fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+  });
 }
+
 
 
 // ======================================
@@ -117,17 +134,13 @@ All values must be numbers only (no units in the number fields). Units expected:
       ? `\n\nAdditional context from the user: "${extraPrompt.trim()}"`
       : "";
 
-    const geminiResponse = await fetch(getGeminiUrl(GEMINI_MODEL), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: basePrompt + userRefinement }] }],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: "application/json",
-          responseSchema: NUTRIENT_SCHEMA,
-        },
-      }),
+    const geminiResponse = await callGeminiApi(GEMINI_MODEL, {
+      contents: [{ role: "user", parts: [{ text: basePrompt + userRefinement }] }],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: "application/json",
+        responseSchema: NUTRIENT_SCHEMA,
+      },
     });
 
     if (!geminiResponse.ok) {
@@ -210,10 +223,9 @@ Answer the user's question using this data. Be specific with numbers when releva
       { role: "user",  parts: [{ text: message.trim() }] },
     ];
 
-    const geminiResponse = await fetch(getGeminiUrl(CHAT_MODEL), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contents, generationConfig: { temperature: 0.7, maxOutputTokens: 300 } }),
+    const geminiResponse = await callGeminiApi(CHAT_MODEL, {
+      contents,
+      generationConfig: { temperature: 0.7, maxOutputTokens: 300 },
     });
 
     if (!geminiResponse.ok) {
@@ -260,13 +272,9 @@ Today so far: ${totalCalToday} / ${goalCal} kcal. Remaining protein: ${remaining
 
 Write exactly ONE short, friendly, data-specific sentence (max 25 words). Use actual numbers. No greeting.`;
 
-    const geminiResponse = await fetch(getGeminiUrl(CHAT_MODEL), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.8, maxOutputTokens: 80 },
-      }),
+    const geminiResponse = await callGeminiApi(CHAT_MODEL, {
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.8, maxOutputTokens: 80 },
     });
 
     if (!geminiResponse.ok) return res.status(502).json({ tip: "Great choice! Keep tracking your meals." });
@@ -317,13 +325,9 @@ Examples:
 - "I had chicken biryani for lunch" → { "isLogIntent": true, "foodName": "chicken biryani", "quantity": 1, "unit": "serving" }
 - "Am I eating enough protein?" → { "isLogIntent": false, "foodName": null, "quantity": null, "unit": null }`;
 
-    const parseResponse = await fetch(getGeminiUrl(CHAT_MODEL), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: parsePrompt }] }],
-        generationConfig: { temperature: 0.1, maxOutputTokens: 100, responseMimeType: "application/json" },
-      }),
+    const parseResponse = await callGeminiApi(CHAT_MODEL, {
+      contents: [{ role: "user", parts: [{ text: parsePrompt }] }],
+      generationConfig: { temperature: 0.1, maxOutputTokens: 100, responseMimeType: "application/json" },
     });
 
 
