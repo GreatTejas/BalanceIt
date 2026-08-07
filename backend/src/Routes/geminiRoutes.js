@@ -6,15 +6,28 @@ import DailyStat from "../models/dailyStats.js";
 
 const geminiRouter = express.Router();
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+let currentKeyIndex = 0;
 
-// Model for structured food data (existing)
+function getApiKey() {
+  const keys = [
+    process.env.GEMINI_CHAT_API_KEY,
+    process.env.GEMINI_API_KEY,
+  ].filter(Boolean);
+
+  if (keys.length === 0) return null;
+  const key = keys[currentKeyIndex % keys.length];
+  currentKeyIndex++;
+  return key;
+}
+
 const GEMINI_MODEL = "gemini-3.5-flash";
-const GEMINI_URL   = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
+const CHAT_MODEL   = "gemini-1.5-flash";
 
-// Model for chat / tips (widely available free-tier model)
-const CHAT_MODEL = "gemini-1.5-flash";
-const CHAT_URL   = `https://generativelanguage.googleapis.com/v1beta/models/${CHAT_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
+function getGeminiUrl(modelName) {
+  const apiKey = getApiKey();
+  return `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+}
+
 
 // ======================================
 // Nutrient schema for /food-details
@@ -72,7 +85,7 @@ geminiRouter.post("/food-details", authMiddleware, async (req, res) => {
   try {
     const { itemName, extraPrompt } = req.body;
     if (!itemName?.trim()) return res.status(400).json({ message: "itemName is required" });
-    if (!GEMINI_API_KEY)  return res.status(500).json({ message: "Gemini API key not configured on server" });
+    if (!getApiKey())  return res.status(500).json({ message: "Gemini API key not configured on server" });
 
     const basePrompt = `You are a nutrition database assistant. Estimate the nutritional content for the food item: "${itemName.trim()}".
 
@@ -92,7 +105,7 @@ All values must be numbers only (no units in the number fields). Units expected:
       ? `\n\nAdditional context from the user: "${extraPrompt.trim()}"`
       : "";
 
-    const geminiResponse = await fetch(GEMINI_URL, {
+    const geminiResponse = await fetch(getGeminiUrl(GEMINI_MODEL), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -145,7 +158,7 @@ All values must be numbers only (no units in the number fields). Units expected:
 // ======================================
 geminiRouter.post("/chat", authMiddleware, async (req, res) => {
   try {
-    if (!GEMINI_API_KEY) return res.status(500).json({ message: "Gemini API key not configured on server" });
+    if (!getApiKey()) return res.status(500).json({ message: "Gemini API key not configured on server" });
 
     const { message, history = [], context = {} } = req.body;
     if (!message?.trim()) return res.status(400).json({ message: "message is required" });
@@ -185,7 +198,7 @@ Answer the user's question using this data. Be specific with numbers when releva
       { role: "user",  parts: [{ text: message.trim() }] },
     ];
 
-    const geminiResponse = await fetch(CHAT_URL, {
+    const geminiResponse = await fetch(getGeminiUrl(CHAT_MODEL), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ contents, generationConfig: { temperature: 0.7, maxOutputTokens: 300 } }),
@@ -214,7 +227,7 @@ Answer the user's question using this data. Be specific with numbers when releva
 // ======================================
 geminiRouter.post("/food-tip", authMiddleware, async (req, res) => {
   try {
-    if (!GEMINI_API_KEY) return res.status(500).json({ message: "Gemini API key not configured on server" });
+    if (!getApiKey()) return res.status(500).json({ message: "Gemini API key not configured on server" });
 
     const { foodName, nutrients = {}, todayTotals = {}, goals = {} } = req.body;
     if (!foodName) return res.status(400).json({ message: "foodName is required" });
@@ -230,7 +243,7 @@ Today so far: ${totalCalToday} / ${goalCal} kcal. Remaining protein: ${remaining
 
 Write exactly ONE short, friendly, data-specific sentence (max 25 words). Use actual numbers. No greeting.`;
 
-    const geminiResponse = await fetch(CHAT_URL, {
+    const geminiResponse = await fetch(getGeminiUrl(CHAT_MODEL), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -259,7 +272,7 @@ Write exactly ONE short, friendly, data-specific sentence (max 25 words). Use ac
 // ======================================
 geminiRouter.post("/log-food", authMiddleware, async (req, res) => {
   try {
-    if (!GEMINI_API_KEY) return res.status(500).json({ message: "Gemini API key not configured on server" });
+    if (!getApiKey()) return res.status(500).json({ message: "Gemini API key not configured on server" });
 
     const { message } = req.body;
     if (!message?.trim()) return res.status(400).json({ message: "message is required" });
@@ -287,7 +300,7 @@ Examples:
 - "I had chicken biryani for lunch" → { "isLogIntent": true, "foodName": "chicken biryani", "quantity": 1, "unit": "serving" }
 - "Am I eating enough protein?" → { "isLogIntent": false, "foodName": null, "quantity": null, "unit": null }`;
 
-    const parseResponse = await fetch(CHAT_URL, {
+    const parseResponse = await fetch(getGeminiUrl(CHAT_MODEL), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -295,6 +308,7 @@ Examples:
         generationConfig: { temperature: 0.1, maxOutputTokens: 100, responseMimeType: "application/json" },
       }),
     });
+
 
     if (!parseResponse.ok) {
       return res.status(200).json({ isLogIntent: false });
