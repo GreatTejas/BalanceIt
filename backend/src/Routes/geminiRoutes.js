@@ -219,7 +219,11 @@ Answer the user's question using this data. Be specific with numbers when releva
     if (!geminiResponse.ok) {
       const errText = await geminiResponse.text();
       console.error(`Gemini API Error (status ${geminiResponse.status}):`, errText);
-      return res.status(502).json({ message: `AI service error: ${errText.includes("API_KEY_INVALID") || errText.includes("API key not valid") ? "Invalid API Key" : "AI service unavailable right now"}` });
+      const isKeyErr = errText.includes("API_KEY_INVALID") || errText.includes("API key not valid") || errText.includes("404");
+      const userErr = isKeyErr
+        ? "Please set a valid Gemini API Key (starts with AIzaSy...) in your backend/.env file."
+        : "AI service unavailable right now";
+      return res.status(502).json({ message: userErr });
     }
 
     const data  = await geminiResponse.json();
