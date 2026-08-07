@@ -14,22 +14,10 @@ function getApiKey() {
     process.env.GEMINI_API_KEY,
   ].filter(Boolean);
 
-  const validKeys = keys.filter(k => k.startsWith("AIza"));
-
-  if (validKeys.length > 0) {
-    const key = validKeys[currentKeyIndex % validKeys.length];
-    currentKeyIndex++;
-    return key;
-  }
-
-  // Fallback to any provided key if no AIza key found
-  if (keys.length > 0) {
-    const key = keys[currentKeyIndex % keys.length];
-    currentKeyIndex++;
-    return key;
-  }
-
-  return null;
+  if (keys.length === 0) return null;
+  const key = keys[currentKeyIndex % keys.length];
+  currentKeyIndex++;
+  return key;
 }
 
 const GEMINI_MODEL = "gemini-1.5-flash";
@@ -184,9 +172,9 @@ All values must be numbers only (no units in the number fields). Units expected:
 geminiRouter.post("/chat", authMiddleware, async (req, res) => {
   try {
     const key = getApiKey();
-    if (!key || !key.startsWith("AIza")) {
+    if (!key) {
       return res.status(200).json({
-        reply: "⚠️ Gemini API key missing or invalid. Please get a free API key from https://aistudio.google.com/app/apikey (starts with 'AIzaSy...') and set GEMINI_CHAT_API_KEY in backend/.env!"
+        reply: "⚠️ Gemini API key missing. Please set GEMINI_CHAT_API_KEY in backend/.env!"
       });
     }
 
@@ -303,7 +291,7 @@ Write exactly ONE short, friendly, data-specific sentence (max 25 words). Use ac
 geminiRouter.post("/log-food", authMiddleware, async (req, res) => {
   try {
     const key = getApiKey();
-    if (!key || !key.startsWith("AIza")) return res.status(200).json({ isLogIntent: false });
+    if (!key) return res.status(200).json({ isLogIntent: false });
 
     const { message } = req.body;
     if (!message?.trim()) return res.status(400).json({ message: "message is required" });
