@@ -36,4 +36,10 @@ if(process.env.NODE_ENV==="production"){
 
 app.listen(5001, ()=>{
     console.log("Server has started on port 5001");
+    const key = process.env.GEMINI_CHAT_API_KEY || process.env.GEMINI_API_KEY;
+    if (key) {
+      console.log(`[Gemini Config] ✅ API Key recognized successfully: "${key.substring(0, 12)}..." (Length: ${key.length} chars)`);
+    } else {
+      console.log(`[Gemini Config] ❌ No API key found in .env`);
+    }
 });
