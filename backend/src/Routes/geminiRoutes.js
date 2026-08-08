@@ -27,15 +27,12 @@ async function callGeminiApi(modelName, payload) {
   const apiKey = getApiKey();
   if (!apiKey) throw new Error("No Gemini API key configured");
 
-  const isBearer = apiKey.startsWith("AQ.") || apiKey.startsWith("ya29.");
-  const url = isBearer
-    ? `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`
-    : `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
 
-  const headers = { "Content-Type": "application/json" };
-  if (isBearer) {
-    headers["Authorization"] = `Bearer ${apiKey}`;
-  }
+  const headers = {
+    "Content-Type": "application/json",
+    "x-goog-api-key": apiKey,
+  };
 
   return fetch(url, {
     method: "POST",
