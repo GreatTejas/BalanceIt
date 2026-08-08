@@ -62,8 +62,25 @@ async function callGeminiApi(preferredModel, payload) {
         .map(m => m.name.replace(/^models\//, ""));
 
       if (available.length > 0) {
-        console.log(`[Gemini API] Available models for key:`, available);
-        for (const model of available) {
+        const PREFERRED_ORDER = [
+          "gemini-1.5-flash",
+          "gemini-2.0-flash",
+          "gemini-2.5-flash",
+          "gemini-1.5-pro",
+          "gemini-2.5-pro",
+        ];
+
+        const availableSorted = available.sort((a, b) => {
+          const indexA = PREFERRED_ORDER.indexOf(a);
+          const indexB = PREFERRED_ORDER.indexOf(b);
+          if (indexA !== -1 && indexB !== -1) return indexA - indexB;
+          if (indexA !== -1) return -1;
+          if (indexB !== -1) return 1;
+          return a.startsWith("gemini") ? -1 : 1;
+        });
+
+        console.log(`[Gemini API] Available models for key:`, availableSorted);
+        for (const model of availableSorted) {
           for (const ver of ["v1beta", "v1"]) {
             const url = `https://generativelanguage.googleapis.com/${ver}/models/${model}:generateContent?key=${apiKey}`;
             const res = await fetch(url, {
