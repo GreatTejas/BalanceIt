@@ -20,23 +20,67 @@ function getApiKey() {
   return key;
 }
 
-const GEMINI_MODEL = "gemini-1.5-flash";
-const CHAT_MODEL   = "gemini-1.5-flash";
+const GEMINI_MODEL = "gemini-2.5-flash";
+const CHAT_MODEL   = "gemini-2.5-flash";
 
-async function callGeminiApi(modelName, payload) {
+const CANDIDATE_MODELS = [
+  "gemini-2.5-flash",
+  "gemini-2.0-flash",
+  "gemini-1.5-flash",
+  "gemini-1.5-pro",
+  "gemini-pro",
+];
+
+const CANDIDATE_VERSIONS = ["v1beta", "v1"];
+
+let workingModel = null;
+let workingVersion = null;
+
+async function callGeminiApi(preferredModel, payload) {
   const apiKey = getApiKey();
   if (!apiKey) throw new Error("No Gemini API key configured");
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+  // Fast-path: Use previously discovered working model & version
+  if (workingModel && workingVersion) {
+    const url = `https://generativelanguage.googleapis.com/${workingVersion}/models/${workingModel}:generateContent?key=${apiKey}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) return res;
+  }
 
-  const headers = {
-    "Content-Type": "application/json",
-    "x-goog-api-key": apiKey,
-  };
+  // Auto-discovery fallback loop
+  const modelsToTry = [preferredModel, ...CANDIDATE_MODELS.filter(m => m !== preferredModel)];
 
-  return fetch(url, {
+  for (const model of modelsToTry) {
+    for (const ver of CANDIDATE_VERSIONS) {
+      const url = `https://generativelanguage.googleapis.com/${ver}/models/${model}:generateContent?key=${apiKey}`;
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify(payload),
+        });
+
+        if (res.ok) {
+          workingModel = model;
+          workingVersion = ver;
+          console.log(`[Gemini Auto-Discovery] ✅ Found working model: ${model} (API version: ${ver})`);
+          return res;
+        }
+      } catch (err) {
+        // try next
+      }
+    }
+  }
+
+  // Final fallback attempt for standard debugging response
+  const finalUrl = `https://generativelanguage.googleapis.com/v1beta/models/${preferredModel}:generateContent?key=${apiKey}`;
+  return fetch(finalUrl, {
     method: "POST",
-    headers,
+    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
     body: JSON.stringify(payload),
   });
 }
