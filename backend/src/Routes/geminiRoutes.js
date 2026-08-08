@@ -57,30 +57,30 @@ async function callGeminiApi(preferredModel, payload) {
     const listRes = await fetch(listUrl, { headers: { "x-goog-api-key": apiKey } });
     if (listRes.ok) {
       const listData = await listRes.json();
+      // Only use gemini-* models, exclude gemma and other non-standard models
+      const PREFERRED_ORDER = [
+        "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro",
+        "gemini-2.0-flash-001", "gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-1.5-pro",
+      ];
+
       const available = (listData.models || [])
-        .filter(m => m.supportedGenerationMethods?.includes("generateContent"))
-        .map(m => m.name.replace(/^models\//, ""));
-
-      if (available.length > 0) {
-        const PREFERRED_ORDER = [
-          "gemini-1.5-flash",
-          "gemini-2.0-flash",
-          "gemini-2.5-flash",
-          "gemini-1.5-pro",
-          "gemini-2.5-pro",
-        ];
-
-        const availableSorted = available.sort((a, b) => {
-          const indexA = PREFERRED_ORDER.indexOf(a);
-          const indexB = PREFERRED_ORDER.indexOf(b);
-          if (indexA !== -1 && indexB !== -1) return indexA - indexB;
-          if (indexA !== -1) return -1;
-          if (indexB !== -1) return 1;
-          return a.startsWith("gemini") ? -1 : 1;
+        .filter(m =>
+          m.supportedGenerationMethods?.includes("generateContent") &&
+          m.name.replace(/^models\//, "").startsWith("gemini-")
+        )
+        .map(m => m.name.replace(/^models\//, ""))
+        .sort((a, b) => {
+          const ia = PREFERRED_ORDER.indexOf(a);
+          const ib = PREFERRED_ORDER.indexOf(b);
+          if (ia !== -1 && ib !== -1) return ia - ib;
+          if (ia !== -1) return -1;
+          if (ib !== -1) return 1;
+          return 0;
         });
 
-        console.log(`[Gemini API] Available models for key:`, availableSorted);
-        for (const model of availableSorted) {
+      if (available.length > 0) {
+        console.log(`[Gemini API] Gemini models to try:`, available);
+        for (const model of available) {
           for (const ver of ["v1beta", "v1"]) {
             const url = `https://generativelanguage.googleapis.com/${ver}/models/${model}:generateContent?key=${apiKey}`;
             const res = await fetch(url, {
