@@ -57,43 +57,37 @@ async function callGeminiApi(preferredModel, payload) {
     const listRes = await fetch(listUrl, { headers: { "x-goog-api-key": apiKey } });
     if (listRes.ok) {
       const listData = await listRes.json();
-      // Only use gemini-* models, exclude gemma and other non-standard models
-      const PREFERRED_ORDER = [
-        "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro",
-        "gemini-2.0-flash-001", "gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-1.5-pro",
+      // Strict whitelist: only stable text-generation gemini models
+      const STABLE_MODELS = [
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
+        "gemini-2.5-pro",
+        "gemini-2.0-flash-001",
+        "gemini-2.0-flash-lite",
+        "gemini-2.0-flash-lite-001",
+        "gemini-1.5-flash",
+        "gemini-1.5-pro",
+        "gemini-flash-latest",
+        "gemini-pro-latest",
       ];
 
-      const available = (listData.models || [])
-        .filter(m =>
-          m.supportedGenerationMethods?.includes("generateContent") &&
-          m.name.replace(/^models\//, "").startsWith("gemini-")
-        )
-        .map(m => m.name.replace(/^models\//, ""))
-        .sort((a, b) => {
-          const ia = PREFERRED_ORDER.indexOf(a);
-          const ib = PREFERRED_ORDER.indexOf(b);
-          if (ia !== -1 && ib !== -1) return ia - ib;
-          if (ia !== -1) return -1;
-          if (ib !== -1) return 1;
-          return 0;
-        });
+      const allNames = (listData.models || []).map(m => m.name.replace(/^models\//, ""));
+      const available = STABLE_MODELS.filter(m => allNames.includes(m));
 
       if (available.length > 0) {
-        console.log(`[Gemini API] Gemini models to try:`, available);
+        console.log(`[Gemini API] Stable models available for key:`, available);
         for (const model of available) {
-          for (const ver of ["v1beta", "v1"]) {
-            const url = `https://generativelanguage.googleapis.com/${ver}/models/${model}:generateContent?key=${apiKey}`;
-            const res = await fetch(url, {
-              method: "POST",
-              headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-              body: JSON.stringify(payload),
-            });
-            if (res.ok) {
-              cachedWorkingModel = model;
-              cachedWorkingVersion = ver;
-              console.log(`[Gemini API] ✅ Working model locked: ${model} (${ver})`);
-              return res;
-            }
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+            body: JSON.stringify(payload),
+          });
+          if (res.ok) {
+            cachedWorkingModel = model;
+            cachedWorkingVersion = "v1beta";
+            console.log(`[Gemini API] ✅ Working model locked: ${model}`);
+            return res;
           }
         }
       }

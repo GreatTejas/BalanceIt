@@ -82,13 +82,14 @@ const S = `
   .nc-messages::-webkit-scrollbar { width: 3px; }
   .nc-messages::-webkit-scrollbar-thumb { background: #222; }
 
-  .nc-msg { display: flex; flex-direction: column; gap: 2px; max-width: 88%; animation: nc-msg-in 0.14s ease; }
+  .nc-msg { display: flex; flex-direction: column; gap: 2px; max-width: 90%; animation: nc-msg-in 0.14s ease; }
   @keyframes nc-msg-in { from { opacity: 0; } to { opacity: 1; } }
   .nc-msg.bot  { align-self: flex-start; }
   .nc-msg.user { align-self: flex-end; }
 
   .nc-bubble {
-    font-size: 13px; line-height: 1.6; padding: 8px 12px; border-radius: 10px;
+    font-size: 13px; line-height: 1.65; padding: 9px 12px; border-radius: 10px;
+    word-break: break-word; overflow-wrap: break-word; white-space: pre-wrap;
   }
   .nc-bubble.bot  { background: #1a1a1a; color: #c8c8c8; border-radius: 2px 10px 10px 10px; }
   .nc-bubble.user { background: #222; color: #e0e0e0; border-radius: 10px 2px 10px 10px; }
