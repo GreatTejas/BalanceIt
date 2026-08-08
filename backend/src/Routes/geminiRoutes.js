@@ -33,16 +33,16 @@ const CANDIDATE_MODELS = [
 
 const CANDIDATE_VERSIONS = ["v1beta", "v1"];
 
-let workingModel = null;
-let workingVersion = null;
+let cachedWorkingModel = null;
+let cachedWorkingVersion = null;
 
 async function callGeminiApi(preferredModel, payload) {
   const apiKey = getApiKey();
   if (!apiKey) throw new Error("No Gemini API key configured");
 
-  // Fast-path: Use previously discovered working model & version
-  if (workingModel && workingVersion) {
-    const url = `https://generativelanguage.googleapis.com/${workingVersion}/models/${workingModel}:generateContent?key=${apiKey}`;
+  // Fast path: if we already discovered a working model, try it first
+  if (cachedWorkingModel && cachedWorkingVersion) {
+    const url = `https://generativelanguage.googleapis.com/${cachedWorkingVersion}/models/${cachedWorkingModel}:generateContent?key=${apiKey}`;
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
@@ -51,11 +51,53 @@ async function callGeminiApi(preferredModel, payload) {
     if (res.ok) return res;
   }
 
-  // Auto-discovery fallback loop
-  const modelsToTry = [preferredModel, ...CANDIDATE_MODELS.filter(m => m !== preferredModel)];
+  // 1. Query Google API directly for available models for this key
+  try {
+    const listUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`;
+    const listRes = await fetch(listUrl, { headers: { "x-goog-api-key": apiKey } });
+    if (listRes.ok) {
+      const listData = await listRes.json();
+      const available = (listData.models || [])
+        .filter(m => m.supportedGenerationMethods?.includes("generateContent"))
+        .map(m => m.name.replace(/^models\//, ""));
 
-  for (const model of modelsToTry) {
-    for (const ver of CANDIDATE_VERSIONS) {
+      if (available.length > 0) {
+        console.log(`[Gemini API] Available models for key:`, available);
+        for (const model of available) {
+          for (const ver of ["v1beta", "v1"]) {
+            const url = `https://generativelanguage.googleapis.com/${ver}/models/${model}:generateContent?key=${apiKey}`;
+            const res = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+              body: JSON.stringify(payload),
+            });
+            if (res.ok) {
+              cachedWorkingModel = model;
+              cachedWorkingVersion = ver;
+              console.log(`[Gemini API] ✅ Working model locked: ${model} (${ver})`);
+              return res;
+            }
+          }
+        }
+      }
+    } else {
+      const errText = await listRes.text();
+      console.error("[Gemini API] ListModels response:", listRes.status, errText);
+    }
+  } catch (err) {
+    console.error("[Gemini API] Model listing error:", err.message);
+  }
+
+  // 2. Fallback candidate list if ListModels didn't return an active model
+  const candidates = [
+    "gemini-2.0-flash",
+    "gemini-1.5-flash",
+    "gemini-1.5-pro",
+    "gemini-pro"
+  ];
+
+  for (const model of candidates) {
+    for (const ver of ["v1beta", "v1"]) {
       const url = `https://generativelanguage.googleapis.com/${ver}/models/${model}:generateContent?key=${apiKey}`;
       try {
         const res = await fetch(url, {
@@ -63,21 +105,18 @@ async function callGeminiApi(preferredModel, payload) {
           headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify(payload),
         });
-
         if (res.ok) {
-          workingModel = model;
-          workingVersion = ver;
-          console.log(`[Gemini Auto-Discovery] ✅ Found working model: ${model} (API version: ${ver})`);
+          cachedWorkingModel = model;
+          cachedWorkingVersion = ver;
+          console.log(`[Gemini API] ✅ Working candidate model locked: ${model} (${ver})`);
           return res;
         }
-      } catch (err) {
-        // try next
-      }
+      } catch (e) {}
     }
   }
 
-  // Final fallback attempt for standard debugging response
-  const finalUrl = `https://generativelanguage.googleapis.com/v1beta/models/${preferredModel}:generateContent?key=${apiKey}`;
+  // Return standard response for error inspection
+  const finalUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
   return fetch(finalUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
